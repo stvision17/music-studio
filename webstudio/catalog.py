@@ -14,6 +14,21 @@ from .dsp import Tune, analyze, recommend, signature
 from .video_profiles import from_legacy
 
 
+def lyric_style(track):
+    """홈페이지 폰 화면용: 곡의 리릭 영상 설정(9:16). 가로(16:9)로 저장한 곡은 Instagram 기본값으로 그린다."""
+    from .lyric_layout import layout
+    from .video_profiles import profile
+    p = profile(track, 'lyric')
+    if p.aspect != '9:16':
+        p = profile({**track, 'video_profiles': {}, 'legacy_video_settings': {}}, 'lyric')
+    style = p.model_dump()
+    style['layout'] = layout(p.aspect, p.lyric_layout)
+    legacy = (track.get('legacy_video_settings') or {}).get('lyric') or {}
+    style['legacy'] = {s: {k: legacy[s][k] for k in ('color','bold','outline','outline_color','shadow_size','shadow_color') if k in legacy[s]}
+                       for s in ('title','subtitle') if isinstance(legacy.get(s), dict)}
+    return style
+
+
 def public_catalog():
     songs = []
     for track in store.snapshot()['tracks'].values():
@@ -27,6 +42,7 @@ def public_catalog():
                           audio=prefix+'/audio',cover=prefix+'/cover?v='+track[cover].replace('\\','/') if cover else None,
                           description=track.get('description',''),lyrics=track.get('lyrics',''),
                           cues=[[c.start,c.end,c.text] for c in parse(track['srt'])] if (track.get('srt') or '').strip() else [],
+                          style=lyric_style(track),
                           format='MASTER' if track.get('master') else 'ORIGINAL'))
     songs.sort(key=lambda s:s['created'],reverse=True)
     return {'songs':songs,'artist':'내맘플리','lab':"hoon's music studio"}

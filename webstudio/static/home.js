@@ -1,5 +1,6 @@
-// 내맘플리 · 듣는 사람을 위한 페이지: 곡 목록과 폰 모양 리릭 플레이어(커버 위에 자막 타이밍대로 가사)
-const $=id=>document.getElementById(id),audio=$('audio');
+// 내맘플리 · 듣는 사람을 위한 페이지: 곡 목록과 폰 모양 리릭 플레이어(곡마다 저장된 리릭 영상 설정대로)
+import {lyricScreen} from '/lyric-screen.js?v=ui-6';
+const $=id=>document.getElementById(id),audio=$('audio'),screen=lyricScreen($('stage'),audio,$('screenBg'));
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const time=v=>`${Math.floor((v||0)/60)}:${String(Math.floor((v||0)%60)).padStart(2,'0')}`;
 const store={get(k){try{return localStorage.getItem(k);}catch{return null;}},set(k,v){try{localStorage.setItem(k,v);}catch{}}};
@@ -23,22 +24,16 @@ function list(){
   $('songs').innerHTML=items.map(s=>`<article class="song-card ${songs[current]?.id===s.id?'playing':''}" data-song="${s.id}"><button class="album" data-play="${s.id}" aria-label="${esc(s.name)} 재생">${artwork(s)}<span class="eq" aria-hidden="true"><i></i><i></i><i></i></span></button><h3 title="${esc(s.name)}">${esc(s.name)}</h3><div class="song-meta"><span>${s.finished?'완성곡':'작업 중인 곡'}</span><span>${time(s.duration)}</span></div></article>`).join('');
   $('catalogMessage').textContent=items.length?'':songs.length?'찾는 곡이 없습니다. 다른 이름으로 찾아보세요.':'아직 올라온 곡이 없습니다. 작업실에서 곡을 완성하면 여기에서 들을 수 있습니다.';
 }
-// 지금 위치의 가사 한 줄. 가사 사이 빈 구간에는 비운다.
-function showLyric(){
-  const t=audio.currentTime,cue=(songs[current]?.cues||[]).find(c=>c[0]<=t&&t<c[1]),text=cue?cue[2]:'';
-  if($('lyricLine').textContent!==text)$('lyricLine').textContent=text;
-}
-function tick(){showLyric();if(!audio.paused)requestAnimationFrame(tick);}
 function selectSong(index){
   current=(index+songs.length)%songs.length;
   const s=songs[current];
   audio.src=s.audio;store.set('nmp-song',s.id);
-  $('playerArt').innerHTML=artwork(s,false);
-  for(const id of ['backdrop','screenBg'])$(id).style.backgroundImage=s.cover?`url("${s.cover}")`:'none';
+  $('backdrop').style.backgroundImage=s.cover?`url("${s.cover}")`:'none';
+  screen.setSong(s);
   $('playerTitle').textContent=s.name;
   $('playerStatus').hidden=true;
   $('duration').textContent=time(s.duration);$('elapsed').textContent='0:00';$('seek').value=0;
-  showLyric();playerState();
+  playerState();
 }
 function playerState(){
   const playing=!audio.paused;
@@ -52,6 +47,7 @@ let playRequest=0;
 async function play(index){
   if(!songs.length||index<0)return;
   const request=++playRequest;
+  screen.connect();   // 시각화 연결은 재생 버튼을 누른 그 순간에만 된다
   if(index===current&&!audio.paused){audio.pause();return;}
   if(index!==current)selectSong(index);
   try{await audio.play();}catch(error){if(request===playRequest&&error.name!=='AbortError')playerError('재생 버튼을 눌러 다시 시도하세요.');}
@@ -83,8 +79,8 @@ $('toggle').onclick=()=>play(Math.max(0,current));
 $('next').onclick=next;$('previous').onclick=previous;
 $('seek').oninput=()=>{if(Number.isFinite(audio.duration))audio.currentTime=Number($('seek').value)/1000*audio.duration;};
 audio.ontimeupdate=()=>{$('elapsed').textContent=time(audio.currentTime);if(Number.isFinite(audio.duration)){$('duration').textContent=time(audio.duration);$('seek').value=audio.currentTime/audio.duration*1000;}};
-audio.onseeked=showLyric;
-audio.onplay=()=>{playerState();tick();};
+audio.onseeked=screen.draw;
+audio.onplay=()=>{playerState();screen.run();};
 audio.onpause=playerState;
 audio.onended=()=>{
   if(repeat==='one'||(repeat==='all'&&songs.length===1)){audio.currentTime=0;audio.play().catch(()=>{});}

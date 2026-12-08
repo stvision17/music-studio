@@ -54,7 +54,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 /* 커버가 없는 곡: 제목 첫 글자와 곡마다 다른 색으로 */
 .art-fallback { width: 100%; height: 100%; display: grid; place-items: center; font-size: 42%; font-weight: 700; color: #fff9; background: linear-gradient(140deg, hsl(var(--h) 32% 34%), hsl(calc(var(--h) + 40) 30% 20%)); }
 .art-fallback span { font-size: clamp(22px, 30cqi, 120px); }
-.song-card .album, .screen-cover { container-type: inline-size; }
+.song-card .album { container-type: inline-size; }
 
 /* ---------- 곡 목록 ---------- */
 .music-section, .about-section, .elsewhere { width: var(--wrap); margin: 0 auto; padding: 72px 0 24px; }
@@ -104,28 +104,26 @@ body { height: 100vh; height: 100dvh; overflow: hidden; display: grid; grid-temp
 .page { overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: 24px; }
 .phone { display: grid; place-items: center; padding: 24px 32px 24px 8px; }
 
-/* ---------- 폰 화면: 스튜디오 리릭 비디오 9:16 규칙(lyric-layouts.json) ---------- */
-.screen { position: relative; height: min(calc(100dvh - 48px), 860px); aspect-ratio: 9 / 16; container-type: size; overflow: hidden; border-radius: 40px; border: 10px solid #0d0f13; background: #0d0f13; box-shadow: 0 40px 80px -30px #000e, 0 0 0 1px #3a404c; isolation: isolate; }
-.screen-bg { position: absolute; inset: -8%; z-index: -1; background: center / cover var(--surface); filter: blur(28px) brightness(.55) saturate(1.1); }
-.screen-title { position: absolute; left: 8%; right: 8%; top: 8%; transform: translateY(-50%); text-align: center; font-size: 3.6cqw; font-weight: 650; color: #fffd; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 6px #0008; }
-.screen-cover { position: absolute; left: 50%; top: 36%; width: 74%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 2.5cqw; overflow: hidden; background: var(--surface); box-shadow: 0 18px 40px -16px #000c; }
-.screen-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.screen-lyric { position: absolute; left: 9%; right: 9%; top: 75%; transform: translateY(-50%); text-align: center; font-size: 5.9cqw; font-weight: 700; line-height: 1.35; letter-spacing: -.01em; color: #fff; text-shadow: 0 2px 10px #000b, 0 0 2px #000c; word-break: keep-all; overflow-wrap: anywhere; }
-.player-message { position: absolute; left: 8%; right: 8%; top: 14%; text-align: center; font-size: 3.2cqw; color: #fffc; background: #000a; border-radius: 8px; padding: 6px 10px; }
+/* ---------- 폰 화면: 곡의 리릭 영상(9:16)을 캔버스에 그리고, 아래에 재생 버튼 ---------- */
+.screen { position: relative; height: min(calc(100dvh - 48px), 900px); aspect-ratio: 9 / 19.5; container-type: size; overflow: hidden; border-radius: 44px; border: 10px solid #0d0f13; background: #0d0f13; box-shadow: 0 40px 80px -30px #000e, 0 0 0 1px #3a404c; isolation: isolate; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+.screen-bg { position: absolute; inset: -8%; z-index: -1; background: center / cover var(--surface); }
+.stage-area { container-type: size; display: grid; place-items: center; min-height: 0; }
+.stage { display: block; width: min(100cqw, calc(100cqh * 9 / 16)); aspect-ratio: 9 / 16; }
+.player-message { position: absolute; left: 8%; right: 8%; top: 4%; text-align: center; font-size: 3.2cqw; color: #fffc; background: #000a; border-radius: 8px; padding: 6px 10px; }
 .player-message[hidden] { display: none; }
 
 /* 아래쪽 겹침: 진행 바 + 이전 · 재생/일시정지 · 다음 */
-.controls { position: absolute; left: 0; right: 0; bottom: 0; padding: 10cqw 7% 5cqw; background: linear-gradient(transparent, #000b); display: grid; gap: 2.5cqw; }
+.controls { padding: 3cqw 7% 6cqw; background: linear-gradient(transparent, #0009 40%); display: grid; gap: 2cqw; }
 .timeline { display: flex; align-items: center; gap: 3cqw; font-size: 3.2cqw; color: #fffc; font-variant-numeric: tabular-nums; }
 .timeline input { flex: 1; min-width: 0; }
 input[type=range] { appearance: none; -webkit-appearance: none; height: 4px; border-radius: 4px; background: #fff4; accent-color: #fff; cursor: pointer; }
 input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 0; }
 input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 0; }
 .transport { display: flex; justify-content: center; align-items: center; gap: 4cqw; }
-.transport button { width: 12cqw; height: 12cqw; display: grid; place-items: center; border-radius: 50%; color: #fff; }
+.transport button { width: 11cqw; height: 11cqw; display: grid; place-items: center; border-radius: 50%; color: #fff; }
 .transport button:hover:not(:disabled) { background: #fff2; }
 .transport svg { width: 6cqw; height: 6cqw; fill: currentColor; }
-.transport .play-toggle { width: 16cqw; height: 16cqw; background: #fff; color: #111; }
+.transport .play-toggle { width: 15cqw; height: 15cqw; background: #fff; color: #111; }
 .transport .play-toggle:hover:not(:disabled) { background: #fff; transform: scale(1.04); }
 .transport .mode { color: #fff8; }
 .transport .mode[aria-pressed="true"], .transport .mode.on { color: var(--lamp); }
@@ -137,7 +135,7 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
   .page, .backdrop { display: none; }
   .phone { position: fixed; inset: 0; padding: 0; }
   .screen { width: 100vw; height: 100dvh; aspect-ratio: auto; border: 0; border-radius: 0; box-shadow: none; }
-  .controls { padding-bottom: calc(5cqw + env(safe-area-inset-bottom)); }
+  .controls { padding-bottom: calc(6cqw + env(safe-area-inset-bottom)); }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

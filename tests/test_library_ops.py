@@ -123,3 +123,14 @@ def test_catalog_exposes_lyric_cues(client):
     songs = {s['id']: s for s in client.get('/api/catalog').json()['songs']}
     assert songs['t1']['cues'] == [[1.0, 2.5, '첫 줄'], [3.0, 4.0, '둘째 줄']]
     assert songs['t2']['cues'] == []
+
+
+def test_catalog_sends_lyric_video_style(client):
+    make_track(visible=True, video_profiles={'lyric': {'aspect': '9:16', 'lyric_layout': 'reels', 'layout_version': 2,
+                                                       'subtitle': 'Japanese Ver.', 'neighbors': 'both'}})
+    make_track('t2', visible=True, video_profiles={'lyric': {'aspect': '16:9', 'layout_version': 2}})
+    songs = {s['id']: s for s in client.get('/api/catalog').json()['songs']}
+    style = songs['t1']['style']
+    assert style['subtitle'] == 'Japanese Ver.' and style['neighbors'] == 'both'
+    assert style['layout']['cover'] == [0.5, 0.41, 0.57, 0.32]          # 9:16-reels 배치
+    assert songs['t2']['style']['aspect'] == '9:16'                     # 가로 영상 설정은 세로 기본값으로
