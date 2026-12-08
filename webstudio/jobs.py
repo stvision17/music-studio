@@ -141,6 +141,8 @@ def execute(job_id, track, kind, options, cancel):
             report = match_loudness(store.path(track['master']), result, track['master_report']['target_lufs'],
                                    codec=['-c:a', 'libmp3lame', '-b:a', '320k'], cancel=cancel,
                                    progress=lambda p: progress(job_id, .2+p*.75))
+            progress(job_id, .96, 'MP3에 곡 제목·아티스트·앨범 커버 넣는 중')
+            tag_mp3(track, result, cancel)
             add_output(track['id'], result, 'mp3', track.get('master_signature'), report)
             store.update(track['id'], mp3=store.relative(result))
         elif kind == 'align':
@@ -260,6 +262,27 @@ def recommend_for(track_id, settings=None):
     reasons.insert(0, '정리본을 분석했습니다.' if used == 'cleaned' else '원본을 분석했습니다.')
     store.update(track_id, suggested=suggested, reasons=reasons)
     return store.track(track_id)
+
+
+MP3_ARTIST = 'hoons'
+
+
+def tag_mp3(track, mp3, cancel=None):
+    """MP3에 곡 제목·아티스트를 넣고, 앨범 커버가 있으면 앨범 아트(ID3 APIC)로 넣는다. 음원은 다시 인코딩하지 않는다."""
+    cover = store.path(track['album_cover']) if track.get('album_cover') else None
+    tagged = mp3.with_name(mp3.stem+'.tagged.mp3')
+    args = ['-i', str(mp3)]
+    if cover and cover.is_file():
+        # 플레이어마다 잘 보이게 JPEG, 긴 변 최대 1400px로 넣는다
+        args += ['-i', str(cover), '-map', '0:a', '-map', '1:v', '-c:v', 'mjpeg', '-q:v', '2',
+                 '-vf', "scale='min(1400,iw)':'min(1400,ih)':force_original_aspect_ratio=decrease",
+                 '-disposition:v', 'attached_pic', '-metadata:s:v', 'title=Album cover', '-metadata:s:v', 'comment=Cover (front)']
+    else:
+        args += ['-map', '0:a']
+    args += ['-c:a', 'copy', '-id3v2_version', '3', '-metadata', f"title={track['name']}",
+             '-metadata', f'artist={MP3_ARTIST}', str(tagged)]
+    media.ffmpeg(args, cancel=cancel)
+    tagged.replace(mp3)
 
 
 def adopt_premastered(track_id, metrics):
