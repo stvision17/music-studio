@@ -193,3 +193,11 @@ def test_security_headers(client):
     assert "object-src 'none'" in h['content-security-policy'] and "frame-ancestors 'none'" in h['content-security-policy']
     assert 'microphone=()' in h['permissions-policy']
     assert h['cross-origin-opener-policy'] == 'same-origin' and h['cross-origin-resource-policy'] == 'same-origin'
+
+
+def test_failure_records_do_not_grow_forever(monkeypatch):
+    import time
+    monkeypatch.setattr(auth, '_fails', {f'10.9.{i//250}.{i%250}': [1, 0] for i in range(1001)})
+    auth._fails['locked'] = [0, time.time()+60]
+    auth._check_lock('new')
+    assert set(auth._fails) == {'locked', 'new'}

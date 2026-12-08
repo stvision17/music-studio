@@ -216,6 +216,10 @@ def _check_lock(key):
     """비밀번호를 확인하기 전에 시도 횟수를 먼저 센다. 느린 확인(scrypt) 사이에 요청을 한꺼번에 보내도
     허용 횟수(MAX_FAILS)를 넘길 수 없다. 맞으면 _record에서 기록을 지운다."""
     with _lock:
+        if len(_fails) > 1000:        # 여러 IP에서 시도해도 기록이 끝없이 쌓이지 않게, 잠금이 끝난 기록은 버린다
+            now = time.time()
+            for old in [k for k, (_, until) in _fails.items() if until <= now]:
+                del _fails[old]
         count, until = _fails.get(key, [0, 0])
         if until > time.time():
             raise HTTPException(429, f'비밀번호를 여러 번 틀렸습니다. {int(until-time.time())//60+1}분 뒤 다시 시도해 주세요.')
