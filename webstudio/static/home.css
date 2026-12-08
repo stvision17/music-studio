@@ -100,8 +100,20 @@ body.playing .song-card.playing .eq i { animation: eq 1s ease-in-out infinite al
 .site-foot a { color: var(--text-2); text-decoration: none; }
 
 /* ---------- 컴퓨터: 왼쪽 페이지(그 칸만 스크롤) + 오른쪽 폰 ---------- */
-body { height: 100vh; height: 100dvh; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
-.page { overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: 24px; }
+html { overflow: clip; }
+body { height: 100vh; height: 100dvh; overflow: clip; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.page { --head-h: 80px; overflow-y: auto; overscroll-behavior: contain; scroll-snap-type: y mandatory; scroll-padding-top: var(--head-h); }
+
+/* 왼쪽은 한 화면씩 넘기는 페이지: 1 첫 화면 · 2 곡 목록(목록만 그 안에서 스크롤) · 3 소개 · 4 다른 곳 */
+.page .site-head { position: sticky; top: 0; z-index: 5; height: var(--head-h); padding: 0; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); width: auto; padding-inline: max(24px, calc((100% - 1180px) / 2)); }
+.page main > section { min-height: calc(100dvh - var(--head-h)); scroll-snap-align: start; scroll-snap-stop: always; }
+.page .hero { padding: 0 0 8vh; align-content: center; }
+.page .music-section { height: calc(100dvh - var(--head-h)); display: flex; flex-direction: column; padding: 28px 0 0; }
+.page .music-section .section-head { flex: none; }
+.page .song-grid { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: auto; padding: 6px 6px 32px; margin: 0 -6px; align-content: start; }
+.page .about-section { padding: 0; align-content: center; }
+.page .elsewhere { padding: 0; display: flex; flex-direction: column; justify-content: center; }
+.page .site-foot { width: auto; margin: 56px 0 0; }
 .phone { display: grid; place-items: center; padding: 24px 32px 24px 8px; }
 
 /* ---------- 폰 화면: 곡의 리릭 영상(9:16)을 캔버스에 그리고, 아래에 재생 버튼 ---------- */

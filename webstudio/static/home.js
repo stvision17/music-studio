@@ -1,5 +1,5 @@
 // 내맘플리 · 듣는 사람을 위한 페이지: 곡 목록과 폰 모양 리릭 플레이어(곡마다 저장된 리릭 영상 설정대로)
-import {lyricScreen} from '/lyric-screen.js?v=ui-6';
+import {lyricScreen} from '/lyric-screen.js?v=ui-7';
 const $=id=>document.getElementById(id),audio=$('audio'),screen=lyricScreen($('stage'),audio,$('screenBg'));
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const time=v=>`${Math.floor((v||0)/60)}:${String(Math.floor((v||0)%60)).padStart(2,'0')}`;
@@ -74,6 +74,21 @@ document.addEventListener('click',e=>{
   const f=e.target.closest('[data-filter]');if(f){filter=f.dataset.filter;document.querySelectorAll('[data-filter]').forEach(x=>{x.classList.toggle('active',x===f);x.setAttribute('aria-pressed',String(x===f));});list();}
 });
 $('search').addEventListener('input',list);
+// 왼쪽 페이지: 휠 한 번에 한 화면. 곡 목록 안에서는 목록을 먼저 끝까지 내린다
+{const page=$('page'),grid=$('songs'),pages=[...page.querySelectorAll('main > section')];let lock=0;
+ page.addEventListener('wheel',e=>{
+   if(e.ctrlKey||Math.abs(e.deltaY)<Math.abs(e.deltaX))return;
+   const down=e.deltaY>0;
+   if(e.target.closest('#songs')&&(down?grid.scrollTop+grid.clientHeight<grid.scrollHeight-1:grid.scrollTop>0))return;
+   e.preventDefault();
+   if(Date.now()<lock||Math.abs(e.deltaY)<4)return;
+   lock=Date.now()+800;
+   const at=page.scrollTop+page.querySelector('.site-head').offsetHeight+2,now=pages.reduce((n,p,i)=>p.offsetTop<=at?i:n,0);
+   go(pages[Math.max(0,Math.min(pages.length-1,now+(down?1:-1)))]);
+ },{passive:false});
+ // 페이지 안 이동(메뉴 링크)도 왼쪽 칸만 움직인다(문서 전체가 밀려 올라가지 않게)
+ const go=section=>page.scrollTo({top:section.offsetTop-page.querySelector('.site-head').offsetHeight,behavior:'smooth'});
+ page.addEventListener('click',e=>{const a=e.target.closest('a[href^="#"]'),to=a&&document.getElementById(a.getAttribute('href').slice(1));if(to){e.preventDefault();go(to);}});}
 $('heroPlay').onclick=()=>play(0);
 $('toggle').onclick=()=>play(Math.max(0,current));
 $('next').onclick=next;$('previous').onclick=previous;
