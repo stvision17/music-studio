@@ -4,7 +4,8 @@ const card = document.getElementById('loginCard');
 const target = (() => {
   try {
     const url = new URL(new URLSearchParams(location.search).get('next') || '/studio', location.origin);
-    return url.origin === location.origin ? url.pathname + url.search + url.hash : '/studio';
+    // 전체 주소로 이동한다. 경로만 쓰면 '//evil.com' 같은 경로가 다른 사이트 주소로 읽힌다.
+    return url.origin === location.origin ? url.href : '/studio';
   } catch { return '/studio'; }
 })();
 
