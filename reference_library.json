@@ -1,0 +1,29 @@
+{
+  "project": "resources\\mastering_references",
+  "references": [
+    {
+      "name": "Universal",
+      "file": "Universal.wav",
+      "origin": "BandLab user export",
+      "settings": "User confirmed default Intensity and EQ"
+    },
+    {
+      "name": "Fire",
+      "file": "Fire.wav",
+      "origin": "BandLab user export",
+      "settings": "User confirmed default Intensity and EQ"
+    },
+    {
+      "name": "Clarity",
+      "file": "Clarity.wav",
+      "origin": "BandLab user export",
+      "settings": "User confirmed default Intensity and EQ"
+    },
+    {
+      "name": "Tape",
+      "file": "Tape.wav",
+      "origin": "BandLab user export",
+      "settings": "User confirmed default Intensity and EQ"
+    }
+  ]
+}

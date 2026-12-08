@@ -1,0 +1,478 @@
+{
+  "2004": {
+    "inputs": {
+      "image": "jena_reference.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "이미지 (t2v면 더미 그대로 두기 / i2v면 여기에 업로드)"
+    }
+  },
+  "4852": {
+    "inputs": {
+      "filename_prefix": "silent_i2v/portrait_360x640",
+      "format": "auto",
+      "codec": "auto",
+      "video": [
+        "5518:4849",
+        0
+      ]
+    },
+    "class_type": "SaveVideo",
+    "_meta": {
+      "title": "비디오 저장"
+    }
+  },
+  "5508": {
+    "inputs": {
+      "value": "A single continuous locked-off vertical 9:16 shot matching the supplied reference image. Preserve the character identity, facial proportions, clothing, composition and visual style. The character rests quietly in the original pose, with a relaxed closed mouth and a steady gaze. Only subtle natural breathing and a rare gentle blink. Head, shoulders, hands and body remain nearly still. The camera, background and lighting remain fixed throughout the shot. A calm, quiet portrait."
+    },
+    "class_type": "PrimitiveStringMultiline",
+    "_meta": {
+      "title": "Prompt (positive)"
+    }
+  },
+  "5509": {
+    "inputs": {
+      "value": ""
+    },
+    "class_type": "PrimitiveStringMultiline",
+    "_meta": {
+      "title": "Prompt (negative)"
+    }
+  },
+  "5511": {
+    "inputs": {
+      "value": 24
+    },
+    "class_type": "PrimitiveFloat",
+    "_meta": {
+      "title": "fps (frames per second)"
+    }
+  },
+  "5512": {
+    "inputs": {
+      "value": 5.0
+    },
+    "class_type": "PrimitiveFloat",
+    "_meta": {
+      "title": "duration in seconds (determines frames #)"
+    }
+  },
+  "5575:5570": {
+    "inputs": {
+      "vae_name": "ltx-2.5-audio-vae-bf16.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "Load VAE - Audio"
+    }
+  },
+  "5575:5571": {
+    "inputs": {
+      "vae_name": "ltx-2.5-video-vae-bf16.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "Load VAE - Video"
+    }
+  },
+  "5575:5569": {
+    "inputs": {
+      "unet_name": "ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "확산 모델 로드"
+    }
+  },
+  "5575:5574": {
+    "inputs": {
+      "clip_name": "gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+      "type": "ltxv",
+      "device": "default"
+    },
+    "class_type": "CLIPLoader",
+    "_meta": {
+      "title": "Load CLIP - Text Encoder"
+    }
+  },
+  "5014:5019": {
+    "inputs": {
+      "value": [
+        "5014:5506",
+        0
+      ]
+    },
+    "class_type": "ComfyNotNode",
+    "_meta": {
+      "title": "Not (use image > bypass_i2v)"
+    }
+  },
+  "5014:2612": {
+    "inputs": {
+      "text": [
+        "5509",
+        0
+      ],
+      "clip": [
+        "5575:5574",
+        0
+      ]
+    },
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "CLIP Text Encode (Negative Prompt)"
+    }
+  },
+  "5014:5506": {
+    "inputs": {
+      "value": true
+    },
+    "class_type": "PrimitiveBoolean",
+    "_meta": {
+      "title": "논리값"
+    }
+  },
+  "5014:2483": {
+    "inputs": {
+      "text": [
+        "5508",
+        0
+      ],
+      "clip": [
+        "5575:5574",
+        0
+      ]
+    },
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "CLIP Text Encode (Positive Prompt)"
+    }
+  },
+  "5014:1241": {
+    "inputs": {
+      "frame_rate": [
+        "5014:5017",
+        0
+      ],
+      "positive": [
+        "5014:2483",
+        0
+      ],
+      "negative": [
+        "5014:2612",
+        0
+      ]
+    },
+    "class_type": "LTXVConditioning",
+    "_meta": {
+      "title": "LTXV 조건 설정"
+    }
+  },
+  "5014:5017": {
+    "inputs": {
+      "value": [
+        "5511",
+        0
+      ]
+    },
+    "class_type": "PrimitiveFloat",
+    "_meta": {
+      "title": "fps"
+    }
+  },
+  "5014:5507": {
+    "inputs": {
+      "value": [
+        "5512",
+        0
+      ]
+    },
+    "class_type": "PrimitiveFloat",
+    "_meta": {
+      "title": "Duration in seconds - Float"
+    }
+  },
+  "5014:5561": {
+    "inputs": {
+      "expression": "1 + floor(a*b/8)*8",
+      "values.a": [
+        "5014:5017",
+        0
+      ],
+      "values.b": [
+        "5014:5507",
+        0
+      ]
+    },
+    "class_type": "ComfyMathExpression",
+    "_meta": {
+      "title": "calculate frames count - Math Expression"
+    }
+  },
+  "5014:4988": {
+    "inputs": {
+      "value": [
+        "5014:5561",
+        1
+      ]
+    },
+    "class_type": "PrimitiveInt",
+    "_meta": {
+      "title": "number of frames"
+    }
+  },
+  "5514:3336": {
+    "inputs": {
+      "img_compression": 0,
+      "image": [
+        "2004",
+        0
+      ]
+    },
+    "class_type": "LTXVPreprocess",
+    "_meta": {
+      "title": "LTXV 전처리"
+    }
+  },
+  "5514:3059": {
+    "inputs": {
+      "width": 384,
+      "height": 640,
+      "length": [
+        "5014:4988",
+        0
+      ],
+      "batch_size": 1
+    },
+    "class_type": "EmptyLTXVLatentVideo",
+    "_meta": {
+      "title": "빈 잠재 비디오 (LTXV)"
+    }
+  },
+  "5514:3159": {
+    "inputs": {
+      "strength": 1.0,
+      "bypass": [
+        "5014:5019",
+        0
+      ],
+      "vae": [
+        "5575:5571",
+        0
+      ],
+      "image": [
+        "5514:3336",
+        0
+      ],
+      "latent": [
+        "5514:3059",
+        0
+      ]
+    },
+    "class_type": "LTXVImgToVideoInplace",
+    "_meta": {
+      "title": "LTXVImgToVideoInplace"
+    }
+  },
+  "5514:4528": {
+    "inputs": {
+      "video_latent": [
+        "5514:3159",
+        0
+      ],
+      "audio_latent": [
+        "empty_audio",
+        0
+      ]
+    },
+    "class_type": "LTXVConcatAVLatent",
+    "_meta": {
+      "title": "LTXVConcatAVLatent"
+    }
+  },
+  "5516:4832": {
+    "inputs": {
+      "noise_seed": 830320840063960
+    },
+    "class_type": "RandomNoise",
+    "_meta": {
+      "title": "무작위 노이즈"
+    }
+  },
+  "5516:4828": {
+    "inputs": {
+      "cfg": 1,
+      "model": [
+        "5575:5569",
+        0
+      ],
+      "positive": [
+        "5014:1241",
+        0
+      ],
+      "negative": [
+        "5014:1241",
+        1
+      ]
+    },
+    "class_type": "CFGGuider",
+    "_meta": {
+      "title": "CFG 가이드"
+    }
+  },
+  "5516:4831": {
+    "inputs": {
+      "sampler_name": "euler_ancestral"
+    },
+    "class_type": "KSamplerSelect",
+    "_meta": {
+      "title": "KSampler (선택)"
+    }
+  },
+  "5516:4984": {
+    "inputs": {
+      "sigmas": "1.0, 0.99375, 0.9875, 0.98125, 0.975, 0.909375, 0.725, 0.421875, 0.0"
+    },
+    "class_type": "ManualSigmas",
+    "_meta": {
+      "title": "ManualSigmas"
+    }
+  },
+  "5516:4829": {
+    "inputs": {
+      "noise": [
+        "5516:4832",
+        0
+      ],
+      "guider": [
+        "5516:4828",
+        0
+      ],
+      "sampler": [
+        "5516:4831",
+        0
+      ],
+      "sigmas": [
+        "5516:4984",
+        0
+      ],
+      "latent_image": [
+        "5514:4528",
+        0
+      ]
+    },
+    "class_type": "SamplerCustomAdvanced",
+    "_meta": {
+      "title": "고급 사용자 정의 샘플러"
+    }
+  },
+  "5516:4845": {
+    "inputs": {
+      "av_latent": [
+        "5516:4829",
+        0
+      ]
+    },
+    "class_type": "LTXVSeparateAVLatent",
+    "_meta": {
+      "title": "LTXVSeparateAVLatent"
+    }
+  },
+  "5516:5583": {
+    "inputs": {
+      "positive": [
+        "5014:1241",
+        0
+      ],
+      "negative": [
+        "5014:1241",
+        1
+      ],
+      "latent": [
+        "5516:4845",
+        0
+      ]
+    },
+    "class_type": "LTXVCropGuides",
+    "_meta": {
+      "title": "가이드 라텐트 잘라내기 (Crop Guides)"
+    }
+  },
+  "5518:4849": {
+    "inputs": {
+      "fps": [
+        "5014:5017",
+        0
+      ],
+      "bit_depth": 8,
+      "images": [
+        "portrait_output",
+        0
+      ]
+    },
+    "class_type": "CreateVideo",
+    "_meta": {
+      "title": "비디오 생성"
+    }
+  },
+  "5518:5538": {
+    "inputs": {
+      "tile_size": 512,
+      "overlap": 64,
+      "temporal_size": 64,
+      "temporal_overlap": 16,
+      "samples": [
+        "5516:5583",
+        2
+      ],
+      "vae": [
+        "5575:5571",
+        0
+      ]
+    },
+    "class_type": "VAEDecodeTiled",
+    "_meta": {
+      "title": "VAE 디코드 (타일)"
+    }
+  },
+  "portrait_output": {
+    "class_type": "ImageScale",
+    "inputs": {
+      "image": [
+        "5518:5538",
+        0
+      ],
+      "upscale_method": "lanczos",
+      "width": 360,
+      "height": 640,
+      "crop": "center"
+    },
+    "_meta": {
+      "title": "Portrait draft 360x640"
+    }
+  },
+  "empty_audio": {
+    "class_type": "LTXVEmptyLatentAudio",
+    "inputs": {
+      "frames_number": [
+        "5014:4988",
+        0
+      ],
+      "frame_rate": [
+        "5014:5017",
+        0
+      ],
+      "batch_size": 1,
+      "audio_vae": [
+        "5575:5570",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Empty audio latent (no music input)"
+    }
+  }
+}

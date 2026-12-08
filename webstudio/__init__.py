@@ -1,0 +1,1 @@
+"""Suno Studio web workspace."""

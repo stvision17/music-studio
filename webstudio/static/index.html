@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1a1d24">
+<meta name="description" content="만드는 건 내 맘대로, 듣는 건 너 맘대로. 내맘플리가 만든 노래를 듣는 곳.">
+<title>내맘플리 — hoon's music studio</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/fonts.css?v=1"><link rel="stylesheet" href="/home.css?v=ui-3">
+</head>
+<body>
+<div class="backdrop" id="backdrop" aria-hidden="true"></div>
+<header class="site-head">
+  <a class="brand" href="/"><img src="/icon.svg" alt="" width="34" height="34"><span>내맘플리<small>hoon's music studio</small></span></a>
+  <nav aria-label="페이지 안 이동"><a href="#music">곡 목록</a><a href="#about">소개</a><a href="#elsewhere">다른 곳</a><a class="studio-link" href="/studio">작업실</a></nav>
+</header>
+<main>
+  <section class="hero">
+    <div class="hero-copy">
+      <h1>만드는 건 내 맘대로,<br>듣는 건 너 맘대로.</h1>
+      <p>커피 마실 때, 멍하니 있을 때, 괜히 잠이 안 올 때. 부담 없이 틀어 두세요. 한 곡쯤 마음에 남으면 그걸로 충분합니다.</p>
+      <div class="hero-actions"><button class="primary" id="heroPlay">처음부터 듣기</button><a class="secondary" href="#music">곡 목록 보기</a></div>
+    </div>
+    <figure class="now" aria-live="polite">
+      <button id="featuredCover" class="now-cover" aria-label="지금 곡 재생"></button>
+      <figcaption><span class="now-state" id="nowState">지금 곡</span><strong id="nowTitle">불러오는 중</strong><span id="nowMeta"></span></figcaption>
+    </figure>
+  </section>
+
+  <section id="music" class="music-section" aria-labelledby="musicTitle">
+    <div class="section-head">
+      <div><h2 id="musicTitle">곡 목록</h2><p id="songCount">불러오는 중</p></div>
+      <div class="tools">
+        <label class="search"><span class="sr-only">곡 찾기</span><input id="search" type="search" placeholder="곡 이름으로 찾기"></label>
+        <div class="filters" role="group" aria-label="보기"><button class="filter active" data-filter="all" aria-pressed="true">모든 곡</button><button class="filter" data-filter="finished" aria-pressed="false">완성곡</button></div>
+      </div>
+    </div>
+    <div id="songs" class="song-grid"></div>
+    <p class="load-message" id="catalogMessage"></p>
+  </section>
+
+  <section id="about" class="about-section">
+    <h2>가사를 쓰고, 노래를 만들고, 여기에 걸어 둡니다.</h2>
+    <div class="about-copy">
+      <p>내 마음대로 가사 쓰고 노래 만드는 내맘플리입니다. 떠오르는 문장을 가사로 옮기고, 그날의 마음에 어울리는 소리를 찾습니다. 취향껏 만들다 보면 누군가의 하루에도 맞는 곡이 하나쯤 나오지 않을까 기대합니다.</p>
+      <p>이 페이지는 작은 작업실에서 다듬어 완성한 곡을 모아 두는 곳입니다. 편하게 틀어 두고, 마음에 드는 곡이 있으면 잠시 머물러 주세요.</p>
+      <p class="about-count" id="finishedLine"></p>
+    </div>
+  </section>
+
+  <section id="elsewhere" class="elsewhere">
+    <h2>다른 곳에서도 들을 수 있어요</h2>
+    <ul class="links">
+      <li><a href="https://www.youtube.com/@내맘Ply" target="_blank" rel="noopener noreferrer"><strong>YouTube</strong><span>영상과 함께 듣는 내맘플리 채널</span><small>새 창</small></a></li>
+      <li><a href="https://www.aimusictown.com/creators/hoons" target="_blank" rel="noopener noreferrer"><strong>AI 뮤직타운</strong><span>hoons 크리에이터 페이지</span><small>새 창</small></a></li>
+      <li><a href="https://suno.com/@hoons81" target="_blank" rel="noopener noreferrer"><strong>Suno</strong><span>새 노래가 먼저 올라오는 곳 (@hoons81)</span><small>새 창</small></a></li>
+    </ul>
+  </section>
+</main>
+<footer class="site-foot"><span>내맘플리 © <span id="year"></span></span><a href="/studio">작업실로</a></footer>
+
+<aside class="player" id="player" aria-label="음악 플레이어">
+  <button class="player-art" id="playerArt" aria-label="가사와 대기열 열기"></button>
+  <div class="player-title"><strong id="playerTitle">곡을 고르세요</strong><small id="playerSub">내맘플리</small></div>
+  <div class="transport">
+    <button id="previous" aria-label="이전 곡"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+    <button id="toggle" class="play-toggle" aria-label="재생"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="toggleIcon" d="M8 5v14l11-7z"/></svg></button>
+    <button id="next" aria-label="다음 곡"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5l11 7-11 7z"/></svg></button>
+  </div>
+  <div class="timeline"><span id="elapsed">0:00</span><input id="seek" type="range" min="0" max="1000" value="0" aria-label="재생 위치"><span id="duration">0:00</span></div>
+  <div class="player-extra">
+    <button id="panelToggle" class="panel-toggle" aria-expanded="false" aria-controls="panel">가사와 대기열</button>
+    <label class="volume"><span class="sr-only">음량</span><input id="volume" type="range" min="0" max="1" step=".01" value=".8" aria-label="음량"></label>
+  </div>
+  <p id="playerStatus" class="player-message" role="status" hidden></p>
+  <audio id="audio" preload="metadata"></audio>
+</aside>
+<section class="panel" id="panel" aria-label="가사와 대기열" hidden>
+  <div class="panel-tabs" role="tablist"><button role="tab" class="active" data-tab="lyrics" aria-selected="true">가사</button><button role="tab" data-tab="queue" aria-selected="false">대기열</button><button class="panel-close" id="panelClose" aria-label="닫기">닫기</button></div>
+  <div class="panel-body" id="panelLyrics"></div>
+  <ol class="panel-body queue" id="panelQueue" hidden></ol>
+</section>
+<script type="module" src="/home.js?v=ui-3"></script>
+</body>
+</html>

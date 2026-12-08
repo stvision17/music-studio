@@ -1,0 +1,89 @@
+.timing-card {
+  min-width: 0;
+  background: var(--surface);
+}
+#main:has(.timing-card) .welcome { display: none; }
+#main:has(.timing-card) .track-hero { margin-bottom: 14px; }
+#main:has(.timing-card) .cover-art { width: 50px; height: 50px; }
+.timing-heading { flex-wrap: wrap; gap: 12px; }
+.timing-transport, .timing-actions, .timing-caption, .timing-footer, .timing-list-header, .timing-save {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.timing-save p { max-width: 320px; white-space: pre-line; }
+.timing-caption, .timing-footer, .timing-list-header { justify-content: space-between; }
+.timing-transport label, .timing-offset label, .timing-audition label, .timing-boundary label {
+  display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted);
+}
+.timing-transport label:first-of-type { margin-left: auto; }
+.timing-play { min-width: 105px; }
+.timing-clock { font-size: 18px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.timing-live {
+  display: grid; place-items: center; min-height: 62px; padding: 12px; margin: 13px 0;
+  color: var(--accent); text-align: center; white-space: pre-wrap; overflow-wrap: anywhere;
+  font-size: clamp(15px, 2vw, 20px); font-weight: 600; background: #141619; border-radius: 8px;
+}
+.timing-tools { min-width: 0; border: 0; margin: 0; padding: 0; }
+.timing-scroll { overflow-x: auto; border: 1px solid #434852; border-radius: 8px; background: #121315; scrollbar-color: #6e7686 #121315; }
+.timing-rail { width: 100%; height: 130px; position: relative; cursor: crosshair; user-select: none; }
+.timing-ruler { position: absolute; top: 0; left: 0; right: 0; height: 100%; pointer-events: none; }
+.timing-ruler span {
+  height: 100%; display: block; position: absolute; padding: 3px 4px; border-left: 1px solid #3c414a80;
+  color: #b1b6c0; font-size: 10px; font-variant-numeric: tabular-nums;
+}
+.timing-wave { position: absolute; top: 18px; bottom: 36px; width: 100%; height: 76px; pointer-events: none; fill: none; stroke: #7e8696; stroke-width: 1.5; }
+.timing-wave path { vector-effect: non-scaling-stroke; }
+.timing-blocks { position: absolute; bottom: 7px; width: 100%; height: 29px; }
+.timing-block {
+  position: absolute; min-width: 4px; height: 100%; display: flex; align-items: center;
+  border: 1px solid #788091; border-radius: 4px; background: #4e402a; color: var(--accent); cursor: grab; touch-action: none;
+  overflow: hidden; font-size: 11px;
+}
+.timing-block span { min-width: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 3px; }
+.timing-block i { cursor: ew-resize; flex: 0 0 20%; max-width: 10px; height: 100%; background: color-mix(in srgb, var(--accent) 15%, transparent); }
+.timing-block.playing { background: #7b6442; }
+.timing-block.selected { background: var(--accent); border-color: var(--accent); color: #1e2024; z-index: 1; }
+.timing-block.selected i { background: #473a2660; }
+.timing-head { position: absolute; z-index: 2; top: 0; bottom: 0; width: 2px; background: #ffc57e; pointer-events: none; }
+.timing-head::before { content: ''; display: block; width: 8px; height: 6px; background: inherit; transform: translateX(-3px); border-radius: 0 0 3px 3px; }
+.timing-caption { margin: 8px 0 16px; }
+.timing-caption small { color: var(--muted); }
+.timing-columns { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(300px, 1fr); gap: 13px; }
+.timing-list-panel, .timing-inspector { min-width: 0; background: #16181b; border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+.timing-list-header { min-height: 34px; margin-bottom: 5px; }
+.timing-list-header small { margin-left: 5px; color: var(--muted); font-weight: normal; }
+.timing-list { position: relative; max-height: 285px; min-height: 90px; overflow: auto; scrollbar-color: #6e7686 #121315; }
+.timing-row {
+  display: grid; grid-template-columns: 25px minmax(0, 1fr) max-content; align-items: center; gap: 5px;
+  width: 100%; text-align: left; min-height: 42px; padding: 5px 8px; border: 1px solid transparent; border-bottom-color: #2b2e35;
+}
+.timing-row span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.timing-row strong, .timing-row small { font-size: 11px; color: #aaafba; }
+.timing-row:hover, .timing-row.playing { background: #372d1d; }
+.timing-row.selected { background: #352b1d; border-color: #949ba8; border-radius: 5px; }
+.timing-row.invalid, .timing-block.invalid { border-color: #dc9d6e; }
+.timing-warning { color: #ffbf8e; }
+.timing-empty { padding: 12px 4px; }
+.timing-inspector textarea { margin: 4px 0 9px; resize: vertical; min-height: 58px; }
+.timing-edges { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.timing-edges label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+.timing-edges input, .timing-card select {
+  min-width: 0; border: 1px solid #4c515c; border-radius: 5px; background: #131518;
+  color: var(--text); padding: 6px 7px; font: inherit;
+}
+.timing-edges input { width: 100%; font-variant-numeric: tabular-nums; }
+.timing-edge-buttons { display: grid; grid-template-columns: auto 1fr auto; gap: 3px; margin-top: 4px; }
+.timing-edge-buttons .btn { padding-inline: 5px; white-space: nowrap; }
+.timing-audition, .timing-offset { margin-top: 10px; }
+.timing-boundary { margin-top: 7px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--muted); }
+.timing-offset { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.timing-advanced { margin-top: 12px; }
+.timing-footer { margin-top: 14px; justify-content: end; }
+@media (max-width: 1050px) {
+  .timing-row { grid-template-columns: 22px minmax(0, 1fr); }
+  .timing-row small { grid-column: 2; }
+}
+@media (max-width: 780px) {
+  .timing-columns { grid-template-columns: minmax(0, 1fr); }
+  .timing-list { max-height: 170px; }
+  .timing-transport label:first-of-type { margin-left: 0; }
+}

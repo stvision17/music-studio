@@ -1,0 +1,14 @@
+{
+  "Id": "suno",
+  "Name": "hoon's music studio",
+  "Executable": "E:\\webServer\\SunoStudio\\.venv\\Scripts\\python.exe",
+  "Port": 9092,
+  "BasePath": "",
+  "Instance": "suno-studio",
+  "ServerRoot": "E:\\webServer\\SunoStudio",
+  "WebRoot": "E:\\webServer\\SunoStudio\\webstudio\\static",
+  "Kind": "suno",
+  "AutoStart": true,
+  "NetworkAccess": true,
+  "DataRoot": "E:\\webServer\\SunoStudio\\data"
+}

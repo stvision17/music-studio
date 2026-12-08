@@ -1,0 +1,189 @@
+/* 내맘플리 · 듣는 사람을 위한 페이지 (2026-11 리디자인)
+   한 가지만 대담하게: 페이지 뒤의 분위기가 '지금 듣는 곡'의 커버를 따라간다. 나머지는 조용하게. */
+:root {
+  color-scheme: dark;
+  --bg: #1a1d24;
+  --surface: #22262e;
+  --surface-2: #2b3039;
+  --line: #343a45;
+  --text: #efe9dd;
+  --text-2: #bdb6a8;
+  --text-3: #918b80;
+  --lamp: #e7b45a;
+  --lamp-ink: #241806;
+  --link: #8fb2dc;
+  --font: 'Studio Sans', 'Pretendard', 'Segoe UI', 'Malgun Gothic', system-ui, sans-serif;
+  --player-h: 76px;
+  --wrap: min(1180px, calc(100% - 48px));
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.65 var(--font); -webkit-font-smoothing: antialiased; padding-bottom: calc(var(--player-h) + 24px); }
+h1, h2, h3, p, figure, ul, ol { margin: 0; }
+ul, ol { padding: 0; list-style: none; }
+a { color: inherit; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+button:disabled { opacity: .45; cursor: not-allowed; }
+:focus-visible { outline: 2px solid var(--lamp); outline-offset: 3px; border-radius: 6px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* 지금 듣는 곡의 커버를 아주 흐리게 깔아 페이지 분위기를 곡에 맞춘다 */
+.backdrop { position: fixed; inset: -10%; z-index: -1; background-size: cover; background-position: center; filter: blur(80px) saturate(1.1); opacity: .22; transition: background-image .6s, opacity .6s; }
+.backdrop::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 0, var(--bg) 70%); }
+
+/* ---------- 머리말 ---------- */
+.site-head { width: var(--wrap); margin: 0 auto; display: flex; align-items: center; justify-content: space-between; padding: 22px 0; }
+.brand { display: flex; align-items: center; gap: 12px; text-decoration: none; }
+.brand img { border-radius: 9px; }
+.brand span { font-weight: 700; font-size: 18px; line-height: 1.15; }
+.brand small { display: block; font-weight: 500; font-size: 12.5px; color: var(--text-3); }
+.site-head nav { display: flex; gap: 6px; align-items: center; }
+.site-head nav a { text-decoration: none; color: var(--text-2); font-size: 14.5px; padding: 8px 12px; border-radius: 6px; }
+.site-head nav a:hover { color: var(--text); background: color-mix(in srgb, var(--surface) 70%, transparent); }
+.site-head .studio-link { border: 1px solid var(--line); color: var(--text); margin-left: 6px; }
+
+/* ---------- 첫 화면 ---------- */
+.hero { width: var(--wrap); margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 56px; align-items: center; min-height: min(78vh, 720px); padding: 24px 0 48px; }
+.hero h1 { font-size: clamp(38px, 5.4vw, 66px); line-height: 1.12; letter-spacing: -.035em; font-weight: 700; }
+.hero p { margin-top: 22px; max-width: 30em; color: var(--text-2); font-size: 17px; }
+.hero-actions { display: flex; gap: 12px; margin-top: 32px; flex-wrap: wrap; }
+.primary, .secondary { display: inline-flex; align-items: center; min-height: 46px; padding: 0 22px; border-radius: 8px; font-weight: 650; font-size: 15px; text-decoration: none; }
+.primary { background: var(--lamp); color: var(--lamp-ink); }
+.primary:hover { background: #f0c574; }
+.secondary { border: 1px solid var(--line); color: var(--text); }
+.secondary:hover { background: var(--surface); }
+.now { justify-self: end; width: min(400px, 100%); }
+.now-cover { display: block; width: 100%; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--surface); box-shadow: 0 30px 60px -30px #000c; padding: 0; position: relative; }
+.now-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.now-cover::after { content: ''; position: absolute; inset: auto 16px 16px auto; width: 56px; height: 56px; border-radius: 50%; background: var(--lamp) no-repeat center/22px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23241806' d='M8 5v14l11-7z'/%3E%3C/svg%3E"); box-shadow: 0 8px 20px -6px #0009; opacity: 0; transform: scale(.9); transition: opacity .2s, transform .2s; }
+.now-cover:hover::after, .now-cover:focus-visible::after { opacity: 1; transform: none; }
+body.playing .now-cover::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23241806' d='M7 5h4v14H7zM13 5h4v14h-4z'/%3E%3C/svg%3E"); }
+.now figcaption { margin-top: 16px; display: grid; gap: 2px; }
+.now-state { font-size: 13px; color: var(--text-3); }
+body.playing .now-state { color: var(--lamp); }
+.now figcaption strong { font-size: 20px; letter-spacing: -.01em; }
+.now figcaption span:last-child { font-size: 14px; color: var(--text-2); }
+
+/* 커버가 없는 곡: 제목 첫 글자와 곡마다 다른 색으로 */
+.art-fallback { width: 100%; height: 100%; display: grid; place-items: center; font-size: 42%; font-weight: 700; color: #fff9; background: linear-gradient(140deg, hsl(var(--h) 32% 34%), hsl(calc(var(--h) + 40) 30% 20%)); }
+.art-fallback span { font-size: clamp(22px, 30cqi, 120px); }
+.song-card .album, .now-cover, .player-art { container-type: inline-size; }
+
+/* ---------- 곡 목록 ---------- */
+.music-section, .about-section, .elsewhere { width: var(--wrap); margin: 0 auto; padding: 72px 0 24px; }
+.section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 28px; flex-wrap: wrap; }
+.section-head h2, .about-section h2, .elsewhere h2 { font-size: 30px; letter-spacing: -.025em; line-height: 1.25; }
+.section-head p { color: var(--text-3); margin-top: 4px; font-size: 14.5px; }
+.tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.search input { width: 240px; min-height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; font-size: 14.5px; }
+.filters { display: flex; border: 1px solid var(--line); border-radius: 8px; padding: 3px; }
+.filter { padding: 6px 14px; border-radius: 6px; font-size: 14px; color: var(--text-2); }
+.filter.active { background: var(--surface-2); color: var(--text); }
+.song-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 32px 22px; }
+.song-card { min-width: 0; }
+.song-card .album { display: block; width: 100%; aspect-ratio: 1; padding: 0; border-radius: 8px; overflow: hidden; background: var(--surface); position: relative; }
+.song-card .album img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .35s ease; }
+.song-card .album:hover img { transform: scale(1.03); }
+.song-card h3 { margin-top: 12px; font-size: 15.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.song-card .song-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 13.5px; color: var(--text-3); margin-top: 2px; font-variant-numeric: tabular-nums; }
+.song-card.playing .album { outline: 2px solid var(--lamp); outline-offset: 3px; }
+.song-card.playing h3 { color: var(--lamp); }
+.eq { position: absolute; left: 12px; bottom: 12px; display: none; gap: 3px; align-items: flex-end; height: 18px; padding: 6px 7px; border-radius: 6px; background: #000a; box-sizing: content-box; }
+.eq i { width: 3px; background: var(--lamp); border-radius: 1px; height: 40%; }
+.song-card.playing .eq { display: flex; }
+body.playing .song-card.playing .eq i { animation: eq 1s ease-in-out infinite alternate; }
+.eq i:nth-child(2) { animation-delay: -.4s !important; height: 80%; }
+.eq i:nth-child(3) { animation-delay: -.7s !important; height: 60%; }
+@keyframes eq { from { height: 25%; } to { height: 100%; } }
+.load-message { color: var(--text-2); margin-top: 16px; }
+
+/* ---------- 소개 · 다른 곳 ---------- */
+.about-section { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 56px; padding-top: 96px; }
+.about-copy p { color: var(--text-2); max-width: 34em; }
+.about-copy p + p { margin-top: 16px; }
+.about-count { color: var(--text) !important; font-weight: 600; }
+.elsewhere h2 { margin-bottom: 20px; }
+.links li a { display: grid; grid-template-columns: 180px minmax(0, 1fr) auto; gap: 16px; align-items: baseline; padding: 18px 4px; border-top: 1px solid var(--line); text-decoration: none; }
+.links li:last-child a { border-bottom: 1px solid var(--line); }
+.links li a:hover strong { color: var(--link); }
+.links strong { font-size: 17px; }
+.links span { color: var(--text-2); font-size: 14.5px; }
+.links small { color: var(--text-3); font-size: 13px; }
+.site-foot { width: var(--wrap); margin: 64px auto 0; display: flex; justify-content: space-between; padding: 24px 0; border-top: 1px solid var(--line); color: var(--text-3); font-size: 13.5px; }
+.site-foot a { color: var(--text-2); text-decoration: none; }
+
+/* ---------- 고정 플레이어 ---------- */
+.player { position: fixed; left: 0; right: 0; bottom: 0; height: var(--player-h); z-index: 40; display: grid; grid-template-columns: 52px minmax(140px, 260px) auto minmax(160px, 1fr) auto; gap: 18px; align-items: center; padding: 0 24px; background: color-mix(in srgb, #15181e 92%, transparent); border-top: 1px solid var(--line); backdrop-filter: blur(14px); }
+.player-art { width: 52px; height: 52px; border-radius: 6px; overflow: hidden; background: var(--surface); padding: 0; }
+.player-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.player-title { min-width: 0; }
+.player-title strong { display: block; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.player-title small { display: block; font-size: 12.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.transport { display: flex; align-items: center; gap: 6px; }
+.transport button { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; color: var(--text-2); }
+.transport button:hover:not(:disabled) { color: var(--text); background: var(--surface-2); }
+.transport svg { width: 18px; height: 18px; fill: currentColor; }
+.transport .play-toggle { width: 46px; height: 46px; background: var(--lamp); color: var(--lamp-ink); }
+.transport .play-toggle:hover:not(:disabled) { background: #f0c574; color: var(--lamp-ink); }
+.transport .play-toggle svg { width: 20px; height: 20px; }
+.timeline { display: flex; align-items: center; gap: 12px; font-size: 12.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.timeline input { flex: 1; }
+input[type=range] { appearance: none; -webkit-appearance: none; height: 4px; border-radius: 4px; background: var(--surface-2); accent-color: var(--lamp); cursor: pointer; }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--text); border: 0; }
+input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--text); border: 0; }
+.player-extra { display: flex; align-items: center; gap: 14px; }
+.panel-toggle { font-size: 13.5px; padding: 7px 12px; border-radius: 6px; border: 1px solid var(--line); color: var(--text-2); white-space: nowrap; }
+.panel-toggle[aria-expanded="true"] { color: var(--text); border-color: var(--lamp); }
+.volume input { width: 96px; }
+.player-message { position: absolute; left: 24px; bottom: calc(100% + 8px); background: var(--surface); border: 1px solid var(--line); padding: 6px 12px; border-radius: 6px; font-size: 13px; color: var(--text-2); }
+
+/* 가사 · 대기열 */
+.panel { position: fixed; right: 16px; bottom: calc(var(--player-h) + 12px); width: min(380px, calc(100% - 32px)); max-height: min(560px, calc(100vh - var(--player-h) - 40px)); z-index: 41; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 24px 50px -20px #000d; }
+.panel[hidden] { display: none; }
+.panel-tabs { display: flex; gap: 4px; padding: 10px 10px 0; border-bottom: 1px solid var(--line); }
+.panel-tabs button { padding: 8px 12px; font-size: 14px; color: var(--text-3); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.panel-tabs button.active { color: var(--text); border-bottom-color: var(--lamp); }
+.panel-tabs .panel-close { margin-left: auto; font-size: 13px; }
+.panel-body { overflow: auto; padding: 16px 18px 18px; }
+.panel-body[hidden] { display: none; }
+#panelLyrics { white-space: pre-line; color: var(--text-2); line-height: 1.9; font-size: 15px; }
+#panelLyrics h3 { font-size: 17px; color: var(--text); margin-bottom: 4px; }
+#panelLyrics .about-song { color: var(--text-3); font-size: 14px; margin-bottom: 14px; white-space: normal; }
+.queue { counter-reset: q; padding: 6px 8px 10px; }
+.queue li button { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%; padding: 8px 10px; border-radius: 6px; text-align: left; }
+.queue li button:hover { background: var(--surface-2); }
+.queue li.current button { background: var(--surface-2); }
+.queue li.current strong { color: var(--lamp); }
+.queue .q-art { width: 40px; height: 40px; border-radius: 4px; overflow: hidden; background: var(--surface-2); container-type: inline-size; }
+.queue .q-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.queue strong { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.queue small { color: var(--text-3); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+
+/* ---------- 좁은 화면 ---------- */
+@media (max-width: 900px) {
+  .hero { grid-template-columns: 1fr; gap: 36px; min-height: 0; }
+  .now { justify-self: start; width: min(340px, 100%); }
+  .about-section { grid-template-columns: 1fr; gap: 20px; }
+  .player { grid-template-columns: 48px minmax(0, 1fr) auto auto; gap: 12px; padding: 0 14px; }
+  .player-art { width: 48px; height: 48px; }
+  .timeline { position: absolute; left: 0; right: 0; top: -2px; gap: 0; }
+  .timeline span { display: none; }
+  .timeline input { height: 3px; border-radius: 0; }
+  .volume { display: none; }
+  .transport button:not(.play-toggle) { width: 34px; height: 34px; }
+}
+@media (max-width: 600px) {
+  :root { --wrap: calc(100% - 32px); --player-h: 68px; }
+  .site-head nav a:not(.studio-link) { display: none; }
+  .song-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 14px; }
+  .search input { width: 100%; }
+  .tools { width: 100%; }
+  .search { flex: 1; }
+  .links li a { grid-template-columns: 1fr; gap: 2px; }
+  .transport #previous { display: none; }
+  .panel-toggle { padding: 6px 8px; font-size: 12.5px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  * { transition: none !important; animation: none !important; }
+}

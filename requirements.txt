@@ -1,0 +1,13 @@
+PySide6>=6.8,<7
+numpy>=2.0,<3
+scipy>=1.13,<2
+Pillow>=10,<13
+pedalboard==0.9.26
+pyloudnorm==0.2.0
+stable-ts==2.19.1
+openai-whisper==20250625
+matchering==2.0.6
+numba>=0.64,<1
+pyworld==0.3.5
+soundfile>=0.12,<1
+fonttools>=4.40,<5

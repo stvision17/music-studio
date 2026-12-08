@@ -1,0 +1,8 @@
+{
+  "16:9": {"cover": [0.235, 0.5, 0.34, 0.66], "captions": [45, 17, 95, 83], "lyric_y": 50, "title_y": 8, "neighbors": "stack"},
+  "9:16": {"cover": [0.5, 0.36, 0.74, 0.42], "captions": [9, 65, 91, 86], "lyric_y": 75, "title_y": 8, "neighbors": "current"},
+  "9:16-reels": {"cover": [0.5, 0.41, 0.57, 0.32], "captions": [20, 14, 80, 86], "lyric_y": 64, "title_y": 17, "neighbors": "current",
+    "subtitle_y": 22, "visualizer_y": 74, "visualizer_width": 56, "visualizer_height": 70,
+    "zones": [{"box": [0, 0, 100, 13], "label": "상단 메뉴"}, {"box": [0, 86, 100, 100], "label": "계정 · 음악 · 설명"}, {"box": [80, 45, 100, 100], "label": "좋아요 · 댓글 · 공유 · 저장"}],
+    "safe": [6, 13, 94, 86]}
+}

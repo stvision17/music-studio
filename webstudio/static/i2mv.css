@@ -1,0 +1,181 @@
+.mv-scenes{display:flex;flex-direction:column;gap:12px;max-height:680px;overflow:auto;padding-right:5px}.mv-scene{display:grid;grid-template-columns:130px minmax(0,1fr);gap:16px;padding:14px;border:1px solid var(--line-strong);border-radius:10px;background:#131518}.mv-scene.assigned{border-color:#7a8293}.mv-image{display:grid;place-items:center;min-height:100px;width:100%;background:var(--surface);border:1px dashed #525865;border-radius:7px;overflow:hidden}.mv-image img{width:100%;height:115px;object-fit:cover}.mv-image span{font-size:26px;color:var(--accent)}.mv-image small{display:block;font-size:9px;font-weight:400;color:#8c9e93;margin-top:5px}.mv-scene-body{min-width:0}.mv-scene-body p{font-size:13px;line-height:1.6;margin:8px 0;white-space:pre-line}.mv-scene-body .select-field{font-size:10px}.mv-scene-body .row{flex-wrap:wrap;gap:10px}.video-tabs{flex-wrap:wrap}.mv-scene-body small{font-size:10px}.mv-scene-body [data-mv-remove],.mv-media [data-mv-remove]{color:#c7a49e}@media(max-width:700px){.mv-scene{grid-template-columns:95px minmax(0,1fr);gap:10px;padding:10px}.mv-image img{height:90px}.video-tabs button{flex:1 1 40%}}
+
+/* AI 장면 전환 추천 */
+.mv-plan{margin:18px 0 6px;padding:18px;border:1px solid color-mix(in srgb, var(--accent) 25%, transparent);border-radius:12px;background:linear-gradient(180deg,color-mix(in srgb, var(--accent) 5%, transparent),#0000 60%)}
+.mv-plan h3{margin:0}.mv-plan h4{margin:0 0 6px;font-size:13px;color:var(--accent);letter-spacing:.04em}
+.mv-plan-form textarea,.mv-cut textarea{width:100%;resize:vertical;font-size:13px;line-height:1.55}
+.mv-plan-options{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:14px;align-items:end;margin-top:12px}
+.mv-check{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text-2);padding-bottom:10px}
+.mv-check small{color:var(--text-3)}
+.mv-flow{margin:12px 0;padding:12px 16px;border-left:3px solid var(--accent);background:var(--surface);border-radius:0 8px 8px 0}
+.mv-flow summary{cursor:pointer;font-size:13px;font-weight:650;color:var(--accent);letter-spacing:.04em}.mv-flow[open] summary{margin-bottom:6px}
+.mv-flow p{margin:0;font-size:13.5px;line-height:1.75;white-space:pre-line}.mv-flow small{display:block;margin-top:8px;color:var(--text-3)}
+.mv-modes{margin:8px 0 0;padding-left:18px;font-size:12.5px;line-height:1.8;color:var(--text-2)}.mv-modes b{color:var(--text);margin-right:6px}
+.mv-howto,.mv-replan{margin-top:10px}.mv-howto summary,.mv-replan summary{cursor:pointer;font-size:13px;color:var(--text-2)}.mv-replan .mv-plan-form{margin-top:10px}
+.mv-ref{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;color:var(--text-2);margin:8px 0}
+.mv-facts{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:12.5px;color:var(--text-2);margin:10px 0}.mv-facts span{display:inline-flex;align-items:center;gap:6px}
+.mv-anchor{width:44px;height:44px;object-fit:cover;border-radius:6px;border:1px solid color-mix(in srgb, var(--accent) 50%, transparent)}
+.mv-plan-actions{gap:8px;flex-wrap:wrap;margin-top:10px}
+
+/* 따라 내려오는 진행 막대 */
+/* 위의 고정 막대(상단 60px · 단계 막대 68~126px) 바로 아래에 붙는다 */
+.mv-dock{position:sticky;top:134px;z-index:6;display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;margin:16px 0 10px;padding:10px 14px;border:1px solid color-mix(in srgb, var(--accent) 30%, transparent);border-radius:12px;background:#15171bf2;backdrop-filter:blur(8px);box-shadow:0 10px 28px #0007}
+.mv-dock-state{display:flex;align-items:center;gap:14px;flex-wrap:wrap;min-width:0}.mv-dock-state b{font-size:13.5px}.mv-dock-state small{display:block;font-size:11.5px;color:var(--text-3)}
+.mv-meter{width:120px;height:6px;border-radius:99px;background:var(--surface-3);overflow:hidden}.mv-meter i{display:block;height:100%;background:var(--ok);transition:width .3s}
+.mv-live{font-size:12px;color:var(--accent);animation:mv-pulse 1.4s ease-in-out infinite}@keyframes mv-pulse{50%{opacity:.45}}
+.mv-dock-actions{display:flex;gap:6px;flex-wrap:wrap}
+.mv-list-head{display:flex;align-items:flex-end;gap:18px;margin-top:6px}.mv-list-head .hint{flex:1;margin:0}.mv-fade{flex:none;width:130px}
+
+/* 컷 */
+.mv-scene.cut-start{border-color:color-mix(in srgb, var(--accent) 40%, transparent)}
+.mv-cut{margin:6px 0 4px;padding:12px;border-radius:9px;background:var(--surface);border:1px solid var(--line-strong)}
+.mv-cut.approved{border-color:color-mix(in srgb, var(--ok) 40%, transparent)}.mv-cut.review{border-color:color-mix(in srgb, var(--warn) 40%, transparent)}.mv-cut.failed{border-color:#e0707066}
+.mv-cut-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}.mv-cut-head b{font-size:12px;letter-spacing:.08em;color:var(--accent)}
+.mv-cut-head small{flex:1;min-width:80px;color:var(--text-3)}.mv-cut-head select{font-size:12px;padding:4px 8px}
+.mv-cut-delete{font-size:12px;margin-left:auto}
+.mv-cut textarea[data-cut-scene]{min-height:72px}
+.mv-badge{font-size:11px;padding:2px 8px;border-radius:99px;background:var(--surface-3);color:var(--text-2)}
+.mv-badge.review{background:color-mix(in srgb, var(--warn) 13%, transparent);color:var(--warn)}.mv-badge.approved{background:color-mix(in srgb, var(--ok) 13%, transparent);color:var(--ok)}.mv-badge.failed{background:#e0707022;color:#e07070}.mv-badge.generating{background:color-mix(in srgb, var(--accent) 13%, transparent);color:var(--accent)}
+.mv-spec{margin:6px 0}.mv-spec summary{cursor:pointer;font-size:12px;color:var(--text-2)}.mv-spec textarea{margin-top:6px;font-family:ui-monospace,Consolas,monospace;font-size:11.5px}
+.mv-takes small{display:block;font-size:11px;color:var(--text-3);margin-bottom:5px}.mv-takes>div{display:flex;gap:6px;flex-wrap:wrap}
+.mv-take{position:relative;width:96px;height:54px;padding:0;border:2px solid transparent;border-radius:6px;overflow:hidden;opacity:.7}
+.mv-take img{width:100%;height:100%;object-fit:cover}.mv-take.current{border-color:var(--accent);opacity:1}.mv-take:hover{opacity:1}.mv-take:disabled{cursor:default}
+.mv-cut-actions{gap:8px;flex-wrap:wrap;align-items:center}.mv-feedback{flex:1 1 180px;min-width:150px;font-size:12.5px}
+.mv-add-cut{font-size:12px;margin:2px 0 8px}
+.mv-scenes.with-plan{max-height:none;overflow:visible;padding-right:0;gap:8px}
+.mv-transition{margin:0 0 8px;font-size:12.5px;line-height:1.55;color:var(--text-2);padding:6px 10px;border-radius:7px;background:color-mix(in srgb, var(--accent) 7%, transparent)}.mv-transition b{color:var(--accent);margin-right:4px}
+.mv-line{display:flex;flex-direction:column;gap:2px;margin-bottom:6px}.mv-time{font-size:12px;font-weight:650;color:var(--accent);letter-spacing:.02em}.mv-line p{margin:0;font-size:13.5px;line-height:1.55;white-space:pre-line}
+
+/* 컷 줄만 크게: 왼쪽 그림·그린 그림들·화면 움직임, 오른쪽 가사·장면 설명·검토 */
+.mv-scene.cut-start{grid-template-columns:minmax(0,44%) minmax(0,1fr);gap:20px;padding:16px;border-width:1.5px;scroll-margin:110px}
+.mv-scene.focused{box-shadow:0 0 0 2px color-mix(in srgb, var(--accent) 67%, transparent)}
+.mv-media{display:flex;flex-direction:column;gap:10px;min-width:0}
+.mv-scene.cut-start .mv-image{position:relative;min-height:0;aspect-ratio:16/9;border-style:solid;border-color:color-mix(in srgb, var(--accent) 33%, transparent)}
+.mv-scene.cut-start .mv-image[data-mv-view]{cursor:zoom-in}
+.mv-scene.cut-start .mv-image img{width:100%;height:100%;object-fit:cover}
+.mv-scene.cut-start .mv-image.unplaced img{opacity:.35}
+.mv-scene.cut-start .mv-image.busy span{animation:mv-pulse 1.4s ease-in-out infinite}
+.mv-image .mv-zoom{position:absolute;right:8px;bottom:8px;font-size:11px;font-weight:600;padding:4px 9px;border-radius:99px;background:#000b;color:#fff;opacity:0;transition:opacity .15s}
+.mv-image:hover .mv-zoom,.mv-image:focus-visible .mv-zoom,.mv-image.unplaced .mv-zoom{opacity:1}
+.mv-motion{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}.mv-motion .mv-camera{margin:0;flex:1 1 210px;font-size:11px}.mv-motion .text-link{padding-bottom:10px}
+.mv-media .mv-scene-links{gap:14px;flex-wrap:wrap}
+.mv-portrait .mv-scene.cut-start{grid-template-columns:minmax(0,30%) minmax(0,1fr)}.mv-portrait .mv-scene.cut-start .mv-image{aspect-ratio:9/16}
+.mv-scene.compact{grid-template-columns:72px minmax(0,1fr);gap:12px;padding:7px 12px;background:#101113;border-color:#2c3037}
+.mv-scene.compact .mv-image{min-height:0;height:40px;cursor:default;border-style:solid;border-color:#2c3037}.mv-scene.compact .mv-image img{height:40px}
+.mv-scene.compact .mv-line{flex-direction:row;align-items:baseline;gap:10px;margin:0}.mv-scene.compact .mv-time{color:var(--text-3);flex:none;font-weight:500}.mv-scene.compact .mv-line p{font-size:12.5px;color:var(--text-2)}
+.mv-scene.compact .mv-add-cut{margin:4px 0 0;font-size:12px}.mv-continue{font-size:14px!important;color:#5a606b!important}
+.mv-scene.compact .mv-camera,.mv-scene.compact .mv-scene-links{margin-top:4px}
+.mv-camera{display:block;margin:6px 0 8px}.mv-camera select{max-width:280px}
+.mv-scene-links{gap:12px;flex-wrap:wrap;margin-top:6px}
+
+/* 크게 보기 · 돌려보기 */
+dialog.mv-lightbox{width:min(1240px,calc(100% - 32px));max-height:94vh;padding:18px 18px 14px;overflow:auto}
+.mv-lb-close{position:absolute;top:10px;right:12px;z-index:2;width:36px;height:36px;font-size:24px;line-height:1;color:var(--text-2);background:#000a;border-radius:9px}.mv-lb-close:hover{color:var(--text)}
+.mv-lb-stage{position:relative;display:flex;align-items:center;justify-content:center;min-height:220px;background:#000;border-radius:10px;overflow:hidden}
+.mv-lb-stage img{display:block;max-width:100%;max-height:66vh;object-fit:contain}
+.mv-lb-empty{padding:90px 20px;color:var(--text-3)}
+.mv-lb-nav{position:absolute;top:50%;transform:translateY(-50%);width:46px;height:70px;font-size:36px;line-height:1;color:#fff;background:#0008;border-radius:10px}.mv-lb-nav.prev{left:10px}.mv-lb-nav.next{right:10px}.mv-lb-nav:disabled{opacity:.25}
+.mv-lb-info{margin-top:12px}.mv-lb-info p{margin:4px 0;font-size:13.5px;line-height:1.6}.mv-lb-lyric{color:var(--accent)}
+.mv-lb-actions{gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}.mv-lb-actions small{margin-left:auto}
+.mv-lightbox video{display:block;width:100%;max-height:74vh;background:#000;border-radius:10px}
+
+@media(max-width:900px){.mv-scene.cut-start{grid-template-columns:1fr}.mv-portrait .mv-scene.cut-start .mv-image{max-width:260px}.mv-list-head{flex-direction:column;align-items:stretch}}
+@media(max-width:700px){.mv-dock{position:static}.mv-plan-options{grid-template-columns:1fr}.mv-meter{width:80px}.mv-lb-actions small{display:none}.mv-dock-actions .btn{flex:1 1 auto}}
+.mv-stale{font-weight:600;color:var(--warn)}
+.mv-scene-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.mv-scene-head .text-link{font-size:12px}.mv-scene-head .mv-stale{font-size:11.5px}
+.mv-cut textarea[readonly]{color:var(--text-2);background:#0f1013;cursor:default}
+/* 컷의 기준 그림 */
+.mv-base{padding:10px;border:1px dashed #525865;border-radius:8px;background:#0e0f12}.mv-base.on{border-style:solid;border-color:#7cc4ff66}
+.mv-base-row{display:flex;align-items:center;gap:10px}.mv-base-row img{width:96px;height:54px;object-fit:cover;border-radius:6px;border:1px solid #7cc4ff80}
+.mv-base-row b{display:block;font-size:12.5px}.mv-base-row small{display:block;font-size:11.5px;color:var(--text-3)}
+.mv-base .mv-scene-links{margin-top:6px}.mv-base-pick{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.mv-base-pick .mv-take{opacity:.85}
+/* 등장 인물 */
+.mv-cast{margin:10px 0;padding:12px 14px;border:1px solid var(--line-strong);border-radius:10px;background:#0e0f12}
+.mv-cast-head b{font-size:13px}.mv-cast-head small{display:block;font-size:11.5px;color:var(--text-3);margin-top:2px}
+.mv-cast-list{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}.mv-cast-item{display:flex;align-items:center;gap:8px;padding:5px 10px 5px 5px;border:1px solid var(--line-strong);border-radius:9px;font-size:12.5px}
+.mv-cast-item img{width:54px;height:36px;object-fit:cover;border-radius:5px}.mv-cast-add{gap:8px;flex-wrap:wrap}.mv-cast-add input{max-width:220px}
+.mv-cut-cast{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.mv-cut-cast b{font-size:12px;margin-right:4px}.mv-cut-cast small{font-size:11px;color:var(--text-3)}
+.mv-chip{display:inline-flex;align-items:center;gap:6px;padding:3px 10px 3px 3px;border:1px solid var(--line-strong);border-radius:99px;font-size:12px;color:var(--text-2);background:#131518}
+.mv-chip img{width:24px;height:24px;object-fit:cover;border-radius:50%}.mv-chip.on{border-color:var(--accent);color:var(--text);background:color-mix(in srgb, var(--accent) 12%, transparent)}
+/* 컷 참고 이미지(베이스 · 소품 · 사람) */
+.mv-refs{padding:10px;border:1px dashed #525865;border-radius:8px;background:#0e0f12}.mv-refs.on{border-style:solid;border-color:#7cc4ff55}
+.mv-refs-head{display:flex;align-items:center;justify-content:space-between}.mv-refs-head b{font-size:12.5px}.mv-refs>small{display:block;font-size:11px;color:var(--text-3);margin-top:6px}
+.mv-refs-list{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.mv-chip small{font-size:10.5px;color:#7cc4ff}.mv-chip-x{margin-left:2px;font-size:14px;line-height:1;color:var(--text-3);padding:0 2px}.mv-chip-x:hover{color:var(--text)}
+dialog.mv-refs-dialog{width:min(760px,calc(100% - 32px));max-height:90vh;overflow:auto;padding:24px}
+.mv-refs-dialog h2{margin:0 0 12px;font-size:18px}.mv-refs-dialog h4{margin:16px 0 8px;font-size:13px;color:var(--text-2)}
+.mv-ref-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.mv-ref-tab{padding:8px 14px;border:1px solid var(--line-strong);border-radius:99px;font-size:13px;color:var(--text-2)}.mv-ref-tab.on{border-color:var(--accent);color:var(--text);background:color-mix(in srgb, var(--accent) 12%, transparent)}
+.mv-ref-current{display:flex;align-items:center;gap:12px;margin-top:8px}.mv-ref-current img{width:160px;height:90px;object-fit:cover;border-radius:8px;border:1px solid #7cc4ff80}.mv-ref-current b{display:block;font-size:12.5px}
+.mv-ref-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}.mv-ref-pick{display:flex;flex-direction:column;gap:4px;padding:4px;border:2px solid transparent;border-radius:8px;background:#131518;font-size:12px;color:var(--text-2)}
+.mv-ref-pick img{width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:5px}.mv-ref-pick.on{border-color:var(--accent);color:var(--text)}
+.mv-ref-grid>small{grid-column:1/-1;color:var(--text-3)}
+.mv-ref-drop{display:flex;flex-direction:column;align-items:center;gap:4px;margin:12px 0 4px;padding:22px 16px;border:2px dashed #525865;border-radius:10px;text-align:center;font-size:12.5px;color:var(--text-2);background:#0e0f12}
+.mv-ref-drop b{font-size:14px;color:var(--text)}.mv-ref-drop small{color:var(--text-3)}.mv-ref-drop.on{border-color:var(--accent);background:color-mix(in srgb, var(--accent) 8%, transparent)}
+/* 간주 구간: 가사가 2초 이상 비는 곳. 새 장면을 넣기 좋은 우선 구간 */
+.mv-line.gap p{color:#9fd3c7}.mv-line.gap p b{color:#7fe0c8;font-weight:650}
+.mv-scene.gap{border-left:3px solid #4fb7a0}.mv-scene.compact.gap{background:#4fb7a00d}
+.mv-add-cut.gap{border-color:#4fb7a0;color:#bff0e3}
+/* AI 영상 탭: 클립 목록 · 후보 썸네일(누르면 영상 확대 재생) */
+.aimv-comfy{gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0}.aimv-ready{color:var(--ok)}
+.aimv-list{display:flex;flex-direction:column;gap:6px;margin-top:12px}
+.aimv-body{display:grid;grid-template-columns:200px 1fr;gap:12px;align-items:start;margin-top:8px}
+.aimv-source{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:#000}
+.aimv-fields{display:flex;flex-direction:column;gap:6px;min-width:0}.aimv-fields textarea{width:100%}
+.aimv-cands{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+.aimv-cand{margin:0;width:220px;padding:6px;border-radius:9px;border:1px solid var(--line-strong);background:#111316}
+.aimv-cand.chosen{border-color:var(--ok)}
+.aimv-cand figcaption{display:flex;flex-direction:column;gap:4px;margin-top:6px}.aimv-cand figcaption .row{gap:8px;align-items:center}
+.aimv-thumb{position:relative;display:block;width:100%;padding:0;border:0;background:#000;border-radius:6px;overflow:hidden;cursor:zoom-in}
+.aimv-thumb img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
+.aimv-play{position:absolute;inset:auto 8px 8px auto;width:30px;height:30px;border-radius:50%;background:#000a;color:#fff;display:grid;place-items:center;font-size:13px}
+@media (max-width:700px){.aimv-body{grid-template-columns:1fr}.aimv-cand{width:100%}}
+.mv-plan-mode{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;margin:8px 0 10px}.mv-plan-mode>span{font-weight:600}
+.mv-plan-mode small{color:var(--text-2)}
+/* 씬 구성: 스토리 · 컷별 이야기와 가사 */
+.mv-story{margin:8px 0;padding:10px 12px;border-radius:9px;background:var(--surface);border:1px solid var(--line)}.mv-story summary{cursor:pointer;font-weight:600}
+.mv-story p{margin:6px 0;line-height:1.6}.mv-story h4{margin:10px 0 4px;font-size:13px}.mv-story small{display:block;color:var(--text-2)}
+.mv-story-people,.mv-story-acts{margin:0;padding-left:18px}.mv-story-acts li{margin:4px 0}.mv-story-acts p{margin:2px 0}
+.mv-lyric-line{margin:4px 0;color:#b8c4ff;font-size:13px}.mv-story-line{margin:4px 0;font-size:13px;line-height:1.55}.mv-story-line b{color:var(--warn);margin-right:6px}
+.mv-plan-shape{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:flex-end;margin:4px 0 10px}.mv-plan-shape .hint{flex-basis:100%}
+.mv-step{display:block;font-weight:700;font-size:13px;color:var(--ok);margin:10px 0 4px}.mv-plan-shape .mv-step,.mv-plan-mode .mv-step{flex-basis:100%;margin:0}
+.mv-count{padding:3px 6px;border-radius:7px;background:var(--bg);color:inherit;border:1px solid var(--line-strong);font-size:12px}
+
+/* ── UI 2차 검토 A묶음 (UI_리디자인_계획.md 9-2) ── */
+/* A3 · 씬 구성 컷 그림 크게: 가로 44% → 52%, 세로 30% → 40% (오른쪽 글 칸은 약 460px 이상 남는다) */
+.mv-scene.cut-start{grid-template-columns:minmax(0,52%) minmax(0,1fr)}
+.mv-portrait .mv-scene.cut-start{grid-template-columns:minmax(0,40%) minmax(0,1fr)}
+/* A4 · 900px 이하에서는 세로 곡도 한 줄로(세로 규칙이 한 줄 규칙을 덮어쓰던 문제) */
+@media(max-width:900px){.mv-scene.cut-start,.mv-portrait .mv-scene.cut-start{grid-template-columns:1fr}.mv-portrait .mv-scene.cut-start .mv-image{max-width:min(100%,300px)}}
+/* A2 · AI 영상 그림 크게, 곡 비율 그대로(세로 곡을 16:9로 자르지 않는다) */
+.aimv-body{grid-template-columns:minmax(0,42%) minmax(0,1fr);gap:16px}
+.aimv-portrait .aimv-body{grid-template-columns:minmax(0,24%) minmax(0,1fr)}
+.aimv-portrait .aimv-source,.aimv-portrait .aimv-thumb img{aspect-ratio:9/16}
+.aimv-cand{width:min(320px,100%)}
+.aimv-portrait .aimv-cand{width:min(220px,100%)}
+@media (max-width:700px){.aimv-body,.aimv-portrait .aimv-body{grid-template-columns:1fr}.aimv-portrait .aimv-source{max-width:min(100%,300px)}.aimv-cand,.aimv-portrait .aimv-cand{width:100%}.aimv-portrait .aimv-cand{max-width:300px}}
+/* A1 · AI 영상 입력칸: 기본 3줄, 내용만큼만 늘어남(공용 150px 최소 높이를 이 탭에서만 덮어쓴다) */
+.aimv-clip textarea{min-height:80px;field-sizing:content}
+.aimv-clip .mv-spec textarea{max-height:320px}
+/* A4 · 휴대폰에서 컷 카드 안쪽 여백을 줄여 입력칸 폭을 넓힌다 */
+@media(max-width:700px){.mv-scene.cut-start{padding:10px}.mv-scene.cut-start .mv-cut{padding:8px}}
+
+/* ── UI 2차 검토 C1 · 승인된 컷·확정된 클립을 한 줄로 접기 (UI_리디자인_계획.md 9-2) ── */
+.mv-scene.cut-start.folded{grid-template-columns:128px minmax(0,1fr);gap:14px;padding:8px 12px;align-items:center;border-width:1px;border-color:color-mix(in srgb, var(--ok) 30%, transparent)}
+.mv-portrait .mv-scene.cut-start.folded{grid-template-columns:52px minmax(0,1fr)}
+.mv-scene.cut-start.folded .mv-image{max-width:none;cursor:zoom-in}
+.mv-fold-body,.aimv-fold-body{min-width:0}
+.mv-fold-body .mv-cut-head,.aimv-fold-body .mv-cut-head{margin-bottom:2px}
+.mv-fold-body .mv-cut-head small,.aimv-fold-body .mv-cut-head small{flex:0 1 auto}
+.mv-fold-line{margin:0;font-size:13px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mv-fold-line span{color:var(--text-3)}
+.mv-fold-all{flex:none;align-self:flex-end}
+.aimv-clip.folded{display:grid;grid-template-columns:128px minmax(0,1fr) auto;gap:14px;align-items:center;padding:8px 12px}
+.aimv-portrait .aimv-clip.folded{grid-template-columns:52px minmax(0,1fr) auto}
+.aimv-hint-row{gap:12px;align-items:center;flex-wrap:wrap}.aimv-hint-row .hint{flex:1;margin:0}
+@media(max-width:700px){.mv-scene.cut-start.folded{grid-template-columns:96px minmax(0,1fr)}.mv-portrait .mv-scene.cut-start.folded{grid-template-columns:44px minmax(0,1fr)}
+.aimv-clip.folded{grid-template-columns:96px minmax(0,1fr)}.aimv-portrait .aimv-clip.folded{grid-template-columns:52px minmax(0,1fr)}.aimv-clip.folded>.btn{grid-column:1/-1;justify-self:start}}
+
+/* ── UI 2차 검토 B묶음 (UI_리디자인_계획.md 9-2) ── */
+/* B4 · 검토 막대를 단계 탭 바로 아래에 붙이고, 위쪽 틈은 배경색으로 막는다 */
+.mv-dock{top:calc(var(--sticky-top,117px) + 6px);box-shadow:0 -10px 0 0 var(--bg),0 10px 28px #0007}
+.i2mv-preview{top:calc(var(--sticky-top,117px) + 12px)}
+/* B3 · 움직임 설명 머리줄에 프롬프트 쓰기 버튼 */
+.aimv-desc-head{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap}
