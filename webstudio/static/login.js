@@ -1,7 +1,12 @@
 // 작업실 로그인: 외부망에서만 비밀번호를 묻는다. 이 PC·내부망에서는 비밀번호를 처음 설정하거나 바꾼다.
 const card = document.getElementById('loginCard');
-const next = new URLSearchParams(location.search).get('next') || '/studio';
-const target = next.startsWith('/') && !next.startsWith('//') ? next : '/studio';
+// 로그인 뒤 돌아갈 곳은 이 사이트 안으로만('/\evil.com'처럼 브라우저가 다른 사이트로 읽는 주소를 막는다)
+const target = (() => {
+  try {
+    const url = new URL(new URLSearchParams(location.search).get('next') || '/studio', location.origin);
+    return url.origin === location.origin ? url.pathname + url.search + url.hash : '/studio';
+  } catch { return '/studio'; }
+})();
 
 async function post(path, body) {
   const response = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Studio-Request': '1'}, body: JSON.stringify(body)});
