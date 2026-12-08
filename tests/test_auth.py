@@ -197,7 +197,11 @@ def test_security_headers(client):
 
 def test_failure_records_do_not_grow_forever(monkeypatch):
     import time
-    monkeypatch.setattr(auth, '_fails', {f'10.9.{i//250}.{i%250}': [1, 0] for i in range(1001)})
-    auth._fails['locked'] = [0, time.time()+60]
+    now = time.time()
+    stale = now-auth.LOCK_SECONDS-1
+    monkeypatch.setattr(auth, '_fails', {f'10.9.{i//250}.{i%250}': [1, 0, stale] for i in range(1001)})
+    auth._fails['locked'] = [0, now+60, now]
+    auth._fails['recent'] = [4, 0, now]          # 아직 잠기기 전인 최근 실패 횟수는 지우지 않는다
     auth._check_lock('new')
-    assert set(auth._fails) == {'locked', 'new'}
+    assert set(auth._fails) == {'locked', 'recent', 'new'}
+    assert auth._fails['recent'][0] == 4
