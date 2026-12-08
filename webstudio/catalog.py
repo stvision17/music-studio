@@ -8,7 +8,7 @@ from dataclasses import asdict
 from studio.audio import measure
 from studio.media import decode, Cancelled
 from studio.project import file_hash
-from studio.subtitles import timestamp
+from studio.subtitles import parse, timestamp
 from . import store
 from .dsp import Tune, analyze, recommend, signature
 from .video_profiles import from_legacy
@@ -26,6 +26,7 @@ def public_catalog():
                           created=track.get('published_at') or track['created'],finished=bool(track.get('master')),
                           audio=prefix+'/audio',cover=prefix+'/cover?v='+track[cover].replace('\\','/') if cover else None,
                           description=track.get('description',''),lyrics=track.get('lyrics',''),
+                          cues=[[c.start,c.end,c.text] for c in parse(track['srt'])] if (track.get('srt') or '').strip() else [],
                           format='MASTER' if track.get('master') else 'ORIGINAL'))
     songs.sort(key=lambda s:s['created'],reverse=True)
     return {'songs':songs,'artist':'내맘플리','lab':"hoon's music studio"}

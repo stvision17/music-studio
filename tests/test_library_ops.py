@@ -34,7 +34,7 @@ def make_track(track_id='t1', **extra):
                   source=write(f'{base}/original.wav'), analysis={'duration': 3}, settings={},
                   master=write(f'{base}/renders/{NEW}/master.wav', 4000),
                   mp3=write(f'{base}/renders/{MP3}/master.mp3', 2000),
-                  outputs=[], lyrics='', srt='', **extra)
+                  outputs=[], lyrics='', **{'srt': '', **extra})
     old = write(f'{base}/renders/{OLD}/master.wav', 3000)
     record['outputs'] = [
         dict(id='o-old', file=old, kind='wav', created='2026-01-01T00:00:00+00:00', report={}),
@@ -115,3 +115,11 @@ def test_path_traversal_is_rejected(client):
     assert client.delete('/api/tracks/..').status_code in (400, 404, 405)
     assert client.post('/api/tracks/nope/archive', json={'archived': True}).status_code == 400
     assert (store.DATA/'tracks/t1/original.wav').is_file() and 't1' in store.STATE['tracks']
+
+
+def test_catalog_exposes_lyric_cues(client):
+    make_track(visible=True, srt='1\n00:00:01,000 --> 00:00:02,500\n첫 줄\n\n2\n00:00:03,000 --> 00:00:04,000\n둘째 줄\n')
+    make_track('t2', visible=True)
+    songs = {s['id']: s for s in client.get('/api/catalog').json()['songs']}
+    assert songs['t1']['cues'] == [[1.0, 2.5, '첫 줄'], [3.0, 4.0, '둘째 줄']]
+    assert songs['t2']['cues'] == []
