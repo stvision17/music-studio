@@ -99,14 +99,6 @@ def clip_dir(track_id, clip_id):
     return store.folder(track_id)/'aimv'/clip_id
 
 
-def status_of(clip):
-    if clip.get('sr'):
-        return 'done'
-    if clip.get('chosen'):
-        return 'confirmed'
-    return 'draft' if clip.get('candidates') else 'empty'
-
-
 def import_plan(track_id):
     """i2MV 컷을 (다시) 가져온다. 타이밍·이미지가 그대로인 클립은 후보·확정·SR을 그대로 둔다."""
     track = store.track(track_id)

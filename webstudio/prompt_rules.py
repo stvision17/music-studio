@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import re
 
-GROUPS = ('photo', 'anime', 'illust')
 GROUP_KO = {'photo': '실사', 'anime': '애니', 'illust': '일러스트'}
 LEAD = {'photo': 'Photorealistic photograph.',
         'anime': 'Anime background art, 2D hand-drawn anime illustration in the style of a Japanese animated feature film.',

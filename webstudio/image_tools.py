@@ -5,7 +5,6 @@ from PIL import Image, ImageOps
 from pydantic import BaseModel, ConfigDict, Field
 
 IMAGE_KINDS=('image','album_cover','shorts_image','playlist_image','lyric_background')
-RATIOS=('original','1:1','16:9','9:16','9:11','4:3','3:4','6:4','4:6')
 
 
 class Framing(BaseModel):

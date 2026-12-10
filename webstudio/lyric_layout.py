@@ -7,8 +7,6 @@ LAYOUT_VERSION = 'editorial-cover-and-large-lyrics-v1'
 LAYOUTS = json.loads((Path(__file__).parent/'static'/'lyric-layouts.json').read_text(encoding='utf-8'))
 
 
-# 화면 가림 피하기(예: Instagram 릴스): 세로 화면에서만 쓰고, 없는 조합은 기본 배치로 돌아간다.
-VARIANTS = ('default', 'reels')
 # 기본 배치로 돌아갈 때 쓰는 위치(예전 기본값). 기본 배치 JSON에는 이 칸이 없다.
 PLACEMENT_DEFAULTS = {'subtitle_y': 19, 'visualizer_y': 92, 'visualizer_width': 70, 'visualizer_height': 100}
 PLACEMENT_KEYS = tuple(PLACEMENT_DEFAULTS)

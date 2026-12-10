@@ -23,7 +23,6 @@ function remembered(key, fallback) {
   return fallback;
 }
 const state = { instagram: remembered('instagram', true), shorts: remembered('shorts', false) };
-export const overlayOn = key => !!state[key];
 export const activeOverlays = () => Object.keys(OVERLAYS).filter(key => state[key]);
 
 export function setOverlay(key, on) {

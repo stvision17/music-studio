@@ -164,7 +164,6 @@ FOCUS = {'person': ('인물 중심', 'person-focused framing: one fictional pers
 FOCUS_INTENT = {'person': 'a single fictional person is the main subject',
                 'scene': 'the place or object is the main subject; any person appears small'}
 STYLES = {key: f'{row[1]} · {row[3]}' for key, row in STYLE_TABLE.items()}
-STYLE_SPECS = {key: dict(medium=row[3], texture=row[4], lighting=row[5], palette=row[6]) for key, row in STYLE_TABLE.items()}
 SAMPLES = Path(__file__).parent/'static'/'style-samples'
 
 
@@ -273,7 +272,6 @@ def spec_to_prompt(spec):
 # 모델이 알 수 없는 문구·렌즈 표현이 앞에 오면 사진처럼 그려진다. 그래서 화풍 글을 맨 앞에 두고 그런 줄은 뺀다.
 PHOTO_STYLE = re.compile(r'\b(photo\w*|film|35 ?mm|camera|lens)\b', re.I)
 REFERENCE_PHRASE = re.compile(r'(?:lighting mood|color palette|textures and rendering|art style) of (?:that|the) reference style;?\s*', re.I)
-STYLE_REF_NEGATIVE = 'people, characters, faces or text copied from the reference image, '
 
 
 def comfy_prompt(spec, style=None, group=None):

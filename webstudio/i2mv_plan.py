@@ -65,7 +65,6 @@ MAX_TAKES = 12          # 컷마다 보관하는 그림 수(파일은 i2MV 이�
 PLAN_TIMEOUT = 600
 CAMERAS = ('zoom', 'none')
 EN_FIELDS = ('primary', 'scene', 'subject', 'details', 'composition', 'camera', 'lighting', 'palette', 'mood')
-ENGINES = ('codex', 'comfy')
 
 
 def _ai():

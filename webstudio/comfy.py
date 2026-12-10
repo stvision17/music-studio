@@ -52,7 +52,6 @@ class ComfyError(RuntimeError):
 # 스튜디오가 마지막으로 올린 모델을 서버가 켜져 있는 동안 기억한다('qwen' | 'ltx' | None).
 # 12GB VRAM에 Qwen Image와 LTX-2.5가 함께 들어가지 않으므로 다른 모델이 올라가 있으면 먼저 내린다.
 LOADED = {'model': None}
-MODEL_NAMES = {'qwen': 'Qwen Image 2.1 Turbo', 'ltx': 'LTX-2.5 (AI 영상)'}
 GPU = threading.Lock()          # AI 영상 작업이 몇 시간 동안 잡고 있을 수 있다
 
 

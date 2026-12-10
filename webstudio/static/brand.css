@@ -1,6 +1,0 @@
-.brand{gap:12px;align-items:center}
-.brand-symbol{width:38px;height:38px;flex-shrink:0;border-radius:11px}
-.brand-name{font-size:24px;font-weight:650;letter-spacing:-.9px;line-height:1}
-.brand-name .brand-light{display:block;font-size:11px;font-weight:500;letter-spacing:2.1px;line-height:1;margin-top:7px;color:#acc5b6}
-.avatar{font-size:17px;font-weight:650}
-@media(max-width:960px) and (min-width:701px){.brand{gap:9px;padding:0 5px}.brand-symbol{width:31px;height:31px}.brand-name{font-size:21px}.brand-name .brand-light{font-size:9px;letter-spacing:1.8px}}

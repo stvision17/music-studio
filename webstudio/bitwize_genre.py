@@ -15,7 +15,6 @@ PRESETS = BITWIZE_ROOT / 'tools' / 'mastering' / 'genre-presets.yaml'
 
 BROAD = {'pop', 'rock', 'electronic', 'hip-hop', 'hiphop', 'rnb', 'jazz', 'folk', 'metal', 'punk', 'country'}
 DEFAULT_GENRE = 'pop'
-DEFAULT_CLICK_RATIO = 6.0
 
 
 def _norm(s: str) -> str:
@@ -32,12 +31,6 @@ def genres() -> list[str]:
     return list(_presets())
 
 
-def click_ratio(genre: str) -> float:
-    preset = _presets().get(genre) or {}
-    try:
-        return float(preset.get('click_peak_ratio', DEFAULT_CLICK_RATIO))
-    except (TypeError, ValueError):
-        return DEFAULT_CLICK_RATIO
 
 
 def target_lufs(genre: str) -> float | None:

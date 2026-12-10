@@ -16,8 +16,7 @@ const total = () => duration || live()?.duration || 0;
 function cancel() { token++; playing = null; }
 function on(el, type, fn) { el.addEventListener(type, fn); listeners.push([el, type, fn]); }
 
-// 화면 갱신(재생 버튼·시간·전환·구간 강조·파형 진행). onTick으로 다른 갱신도 붙일 수 있다.
-export function onTick(cb) { ticks.add(cb); return () => ticks.delete(cb); }
+// 화면 갱신(재생 버튼·시간·전환·구간 강조·파형 진행)
 function tick() {
   const a = live(), state = {which, time: a?.currentTime || 0, duration: total(), paused: !a || a.paused, playing};
   for (const cb of ticks) { try { cb(state); } catch {} }

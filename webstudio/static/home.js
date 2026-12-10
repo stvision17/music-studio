@@ -14,7 +14,7 @@ let shuffle=store.get('nmp-shuffle')==='1',repeat=REPEAT_LABEL[store.get('nmp-re
 // 커버가 없는 곡은 제목 첫 글자와 곡마다 다른 색으로 대신한다
 const hue=s=>[...String(s.name||'')].reduce((h,c)=>(h*31+c.charCodeAt(0))%360,7);
 const fallback=s=>`<span class="art-fallback" style="--h:${hue(s)}"><span>${esc([...String(s.name||'♪').replace(/^[\d.\s]+/,'')][0]||'♪')}</span></span>`;
-const artwork=(s,lazy=true)=>s.cover?`<img src="${esc(s.cover)}" alt="" ${lazy?'loading="lazy"':''} data-fallback="${esc(s.id)}">`:fallback(s);
+const artwork=s=>s.cover?`<img src="${esc(s.cover)}" alt="" loading="lazy" data-fallback="${esc(s.id)}">`:fallback(s);
 document.addEventListener('error',e=>{const img=e.target;if(img.tagName==='IMG'&&img.dataset.fallback){const s=songs.find(x=>x.id===img.dataset.fallback);if(s)img.outerHTML=fallback(s);}},true);
 
 const shown=()=>{const q=$('search').value.trim().toLowerCase();return songs.filter(s=>(filter!=='finished'||s.finished)&&s.name.toLowerCase().includes(q));};

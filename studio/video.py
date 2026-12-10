@@ -51,11 +51,6 @@ def ass_color(value: str, alpha='00'):
     return f'&H{alpha}{value[5:7]}{value[3:5]}{value[1:3]}'
 
 
-def ass_text(text):
-    # Never interpret lyric text as ASS override commands.
-    return text.replace('\\', '＼').replace('{', '｛').replace('}', '｝').replace('\n', r'\N')
-
-
 def row_style(row):
     color = lambda value: '&H'+''.join(f'{round(v):02X}' for v in reversed(value))+'&'
     return rf'\1c{color(row.color)}\4c{color(row.shadow_color)}\shad{row.shadow:.3f}'

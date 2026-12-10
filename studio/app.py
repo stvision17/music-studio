@@ -14,7 +14,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt, QThread, Signal, QTimer, QUrl, QLockFile, QSize
 from PySide6.QtGui import QFont, QFontDatabase, QDesktopServices, QKeySequence, QShortcut, QColor
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
-    QLabel, QPushButton, QListWidget, QTabWidget, QFrame, QGroupBox, QSlider, QComboBox,
+    QLabel, QPushButton, QListWidget, QTabWidget, QFrame, QSlider, QComboBox,
     QCheckBox, QFileDialog, QMessageBox, QLineEdit, QPlainTextEdit, QTableWidget,
     QTableWidgetItem, QHeaderView, QAbstractItemView, QSplitter, QDoubleSpinBox, QSpinBox,
     QProgressBar, QInputDialog, QFontComboBox, QColorDialog, QScrollArea, QFormLayout, QSizePolicy,

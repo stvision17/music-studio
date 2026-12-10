@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 from pathlib import Path
 from PySide6.QtCore import Qt, QObject, Signal, QTimer, QRectF, QPointF, QSize
-from PySide6.QtGui import QColor, QPainter, QPen, QFont, QPixmap, QImage, QPainterPath, QLinearGradient
+from PySide6.QtGui import QColor, QPainter, QPen, QFont, QPixmap, QImage, QPainterPath
 from PySide6.QtWidgets import QWidget
 from PySide6.QtMultimedia import QAudioSink, QAudioFormat, QMediaDevices
 
