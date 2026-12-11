@@ -67,13 +67,15 @@ def save_video_defaults(kind:Literal['shorts','playlist','lyric','i2mv'],value:V
     data={k:v for k,v in value.model_dump().items() if k not in DEFAULT_SKIP}
     if platform!='common' and kind!='lyric':
         data={k:v for k,v in data.items() if k not in LYRIC_ONLY}
+    # 부제목이 있는 리릭 화면은 제목·부제 배치가 달라 따로 둔다
+    slot='lyric_subtitle' if kind=='lyric' and value.subtitle.strip() else kind
     with store.LOCK:
         if platform=='common':
-            store.STATE.setdefault('video_defaults',{})[kind]=data
+            store.STATE.setdefault('video_defaults',{})[slot]=data
         else:
-            store.STATE.setdefault('video_presets',{}).setdefault(platform,{})[kind]=data
+            store.STATE.setdefault('video_presets',{}).setdefault(platform,{})[slot]=data
         store.save()
-    return {'kind':kind,'platform':platform,'defaults':data}
+    return {'kind':slot,'platform':platform,'defaults':data}
 
 
 class VideoRequest(BaseModel):

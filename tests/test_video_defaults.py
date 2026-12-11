@@ -37,3 +37,12 @@ def test_platform_slots_are_separate_from_common_defaults(client):
     assert p['instagram']['shorts']['font_size'] == 5 and p['youtube']['shorts']['font_size'] == 6
     assert client.put('/api/video-defaults/lyric?platform=facebook', json={}).status_code == 422
     assert store.STATE['tracks']['t']['video_profiles'] == {}
+
+
+def test_lyric_with_subtitle_saves_its_own_default(client):
+    client.put('/api/video-defaults/lyric?platform=instagram', json={'subtitle_y': 18})
+    r = client.put('/api/video-defaults/lyric?platform=instagram', json={'subtitle': '부제', 'subtitle_y': 60})
+    assert r.json()['kind'] == 'lyric_subtitle' and 'subtitle' not in r.json()['defaults']
+    p = client.get('/api/workspace').json()['video_presets']['instagram']
+    assert p['lyric']['subtitle_y'] == 18 and p['lyric_subtitle']['subtitle_y'] == 60
+    assert client.put('/api/video-defaults/shorts', json={'subtitle': '부제'}).json()['kind'] == 'shorts'
