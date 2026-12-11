@@ -134,3 +134,19 @@ def test_catalog_sends_lyric_video_style(client):
     assert style['subtitle'] == 'Japanese Ver.' and style['neighbors'] == 'both'
     assert style['layout']['cover'] == [0.5, 0.41, 0.57, 0.32]          # 9:16-reels 배치
     assert songs['t2']['style']['aspect'] == '9:16'                     # 가로 영상 설정은 세로 기본값으로
+
+
+def test_catalog_cover_is_small_cached_webp(client):
+    from PIL import Image
+    cover = store.DATA/'tracks/t1/cover.png'
+    cover.parent.mkdir(parents=True, exist_ok=True)
+    Image.new('RGB', (2000, 1500), 'red').save(cover)
+    make_track(visible=True, album_cover='tracks/t1/cover.png')
+    url = client.get('/api/catalog').json()['songs'][0]['cover']
+    assert 'size=thumb' in url and '&t=' in url
+    r = client.get(url)
+    assert r.headers['content-type'] == 'image/webp'
+    assert r.headers['cache-control'] == 'public, max-age=31536000, immutable'
+    assert max(Image.open(__import__('io').BytesIO(r.content)).size) == 640
+    assert client.get('/api/catalog/t1/audio').headers['cache-control'] == 'no-store'
+    assert client.get('/api/catalog/none/cover').headers['cache-control'] == 'no-store'

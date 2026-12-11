@@ -39,7 +39,7 @@ def public_catalog():
         prefix = '/api/catalog/'+track['id']
         songs.append(dict(id=track['id'],name=track['name'],duration=track['analysis']['duration'],
                           created=track.get('published_at') or track['created'],finished=bool(track.get('master')),
-                          audio=prefix+'/audio',cover=prefix+'/cover?v='+track[cover].replace('\\','/') if cover else None,
+                          audio=prefix+'/audio',cover=prefix+'/cover?size=thumb&v='+track[cover].replace('\\','/')+'&t='+str(int(store.path(track[cover]).stat().st_mtime)) if cover and store.path(track[cover]).is_file() else None,
                           description=track.get('description',''),lyrics=track.get('lyrics',''),
                           cues=[[c.start,c.end,c.text] for c in parse(track['srt'])] if (track.get('srt') or '').strip() else [],
                           style=lyric_style(track),

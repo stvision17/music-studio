@@ -2,6 +2,7 @@
 from pathlib import Path
 from typing import Literal
 from PIL import Image, ImageOps
+import hashlib
 from pydantic import BaseModel, ConfigDict, Field
 
 IMAGE_KINDS=('image','album_cover','shorts_image','playlist_image','lyric_background')
@@ -56,3 +57,18 @@ async def upload_image(upload,folder,uid):
     except Exception:
         source.unlink(missing_ok=True)
         raise
+
+
+def thumbnail(src:Path, folder:Path, edge:int=640)->Path:
+    """공개 홈페이지용 작은 WebP. 원본 경로·수정 시각이 이름에 들어가 원본이 바뀌면 새로 만든다."""
+    stat=src.stat()
+    out=folder/f"{hashlib.sha1(str(src).encode()).hexdigest()[:16]}-{stat.st_mtime_ns}-{edge}.webp"
+    if not out.is_file():
+        folder.mkdir(parents=True,exist_ok=True)
+        with Image.open(src) as img:
+            img=ImageOps.exif_transpose(img).convert('RGB')
+            img.thumbnail((edge,edge))
+            tmp=out.with_suffix('.tmp')
+            img.save(tmp,'WEBP',quality=80,method=4)
+        tmp.replace(out)
+    return out

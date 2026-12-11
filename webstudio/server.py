@@ -3,6 +3,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import os
+import re
 import shutil
 import socket
 from pathlib import Path
@@ -77,6 +78,9 @@ async def guard(request: Request, call_next):
     response.headers['Cross-Origin-Resource-Policy'] = 'same-origin'
     if request.url.path == '/api/video-fonts/file' and response.status_code == 200:
         response.headers['Cache-Control'] = 'private, max-age=604800'   # 글꼴 파일은 크고 잘 안 바뀐다
+    elif re.fullmatch(r'/api/catalog/[^/]+/cover', request.url.path) and response.status_code == 200:
+        # 공개 커버만: 주소에 ?v=<파일 경로>가 붙어 내용이 바뀌면 주소도 바뀐다
+        response.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
     elif request.url.path.startswith('/api/'):
         response.headers['Cache-Control'] = 'no-store'
     else:
