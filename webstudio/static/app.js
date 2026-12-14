@@ -98,7 +98,7 @@ function render(){
     // 열리지 않은 단계에 머물러 있으면 열린 마지막 단계로 돌려보낸다.
     if(!V.STEPS.includes(step)||V.STEPS.indexOf(step)>V.flowStage(t))step=V.lastStep(t);
     const body=step==='tune'?P.cleanupView(t,settings())+V.tuneView(t,settings(),getMode()):step==='master'?V.masterView(t,settings(),getMode(),state.references):step==='lyrics'?P.lyricsView(t,state.capabilities):videoKind==='aimv'?M.view(t,{activeKinds:activeKinds(t.id),comfy:state.comfy}):(P.syncSlots(state),P.videoView(t,videoKind,videoSettings(),previewLines[selected+':'+videoKind]||0,{status:aiStatus,form:aiForm()}));
-    $('main').innerHTML=V.shell(t,step)+(t.master&&t.master_signature!==t.settings_signature?`<button class="stale-chip" ${step==='master'?'':'data-step="master"'} title="지금 완성본은 바꾸기 전 설정으로 만든 것입니다"><b>튜닝 설정이 바뀌었습니다.</b>${step==='master'?' 아래에서 다시 마스터링하면 완성본에 반영됩니다.':' 마스터링에서 다시 만들면 반영됩니다.'}</button>`:'')+body;
+    $('main').innerHTML=V.shell(t,step)+(V.stale(t)?`<button class="stale-chip" ${step==='master'?'':'data-step="master"'} title="지금 완성본은 바꾸기 전 설정으로 만든 것입니다"><b>튜닝 설정이 바뀌었습니다.</b>${step==='master'?' 아래에서 다시 마스터링하면 완성본에 반영됩니다.':' 마스터링에서 다시 만들면 반영됩니다.'}</button>`:'')+body;
   }
   if($('timingEditor'))timingEditor=mountTiming(t,{persist:saveTiming,notify});
   if(view==='studio'&&step==='video'&&!aiStatus.loaded)loadAiStatus();
@@ -607,7 +607,7 @@ window.addEventListener('resize',()=>{drawCharts();stickyTop();});
 // 외부망 접속이면 로그아웃, 이 PC·내부망이면 외부 접속 비밀번호 설정 링크를 보여 준다.
 fetch('/api/auth/status',{cache:'no-store'}).then(r=>r.json()).then(s=>{
   const box=document.querySelector('.sidebar-bottom');if(!box)return;
-  box.insertAdjacentHTML('afterend',s.required?'<button class="legacy-link" data-action="logout">⎋ 로그아웃 · 외부 접속</button>':`<a class="legacy-link" href="/login">🔒 외부 접속 비밀번호 ${s.enabled?'변경':'설정'}</a>`);
+  box.insertAdjacentHTML('afterend',s.required?'<button class="legacy-link" data-action="logout">로그아웃 · 외부 접속</button>':`<a class="legacy-link" href="/login">외부 접속 비밀번호 ${s.enabled?'변경':'설정'}</a>`);
 }).catch(()=>{});
 actions.logout=async()=>{await api('/auth/logout',{method:'POST'});location.href='/login';};
 initPlayer(()=>{},notify);await refresh(true);setInterval(()=>refresh(),1500);

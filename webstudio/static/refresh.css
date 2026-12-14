@@ -10,7 +10,7 @@
   --line-strong: #434a56;
   --text: #ece7dc;
   --text-2: #b8b2a5;
-  --text-3: #8f8a7f;
+  --text-3: #9c968a;
   --accent: #e7b45a;
   --accent-hover: #f0c574;
   --accent-ink: #231806;
@@ -80,7 +80,11 @@ time, .metric-value, .job-percent, .transport span, .wave-ticks, .table td, .met
 .job { border-radius: var(--radius-sm); }
 .job .job-percent { color: var(--text); }
 select, input[type=text], input[type=number], textarea, .select-field select { background: #171a1f; border-color: var(--line-strong); border-radius: var(--radius-xs); }
-input[type=range] { background: var(--surface-3); }
+/* 막대는 4px로 보이되 잡는 높이는 20px (작은 막대를 정확히 맞혀야 하는 불편 줄이기) */
+input[type=range] { height: 20px; background: transparent; }
+input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: var(--surface-3); }
+input[type=range]::-moz-range-track { height: 4px; border-radius: 4px; background: var(--surface-3); }
+input[type=range]::-webkit-slider-thumb { box-sizing: border-box; margin-top: -6px; }
 
 /* ---------- 사이드바 ---------- */
 .sidebar { background: #1f2329; border-right-color: var(--line); }
@@ -90,7 +94,11 @@ input[type=range] { background: var(--surface-3); }
 .nav-item:hover { background: var(--surface-2); }
 .nav-item.active { background: var(--surface-2); color: var(--text); }
 .nav-item.active::before { content: ''; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px; border-radius: 2px; background: var(--accent); }
-.nav-item > span:first-child { color: var(--text-3); }
+.nav-item > span:first-child { color: var(--text-3); display: grid; place-items: center; }
+.icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+/* 아래쪽 보조 링크(예전 보관함 불러오기 · 외부 접속)는 한 덩어리로 작게: 곡 목록 자리를 넓힌다 */
+.legacy-link { padding: 7px 10px; }
+.legacy-link + .legacy-link { border-top: 0; padding-top: 0; }
 .nav-item.active > span:first-child { color: var(--accent); }
 .sidebar-heading { letter-spacing: 0; font-size: 12.5px; }
 .track-item { border-radius: var(--radius-xs); position: relative; }
@@ -131,7 +139,7 @@ input[type=range] { background: var(--surface-3); }
 .meter i { width: 12px; height: 6px; border-radius: 2px; background: var(--surface-3); }
 .meter i.on { background: var(--ok); }
 .meter i.now { background: var(--accent); }
-.meter i.stale { background: var(--warn); }
+.meter i.stale { background: repeating-linear-gradient(135deg, var(--warn) 0 2px, transparent 2px 4px); box-shadow: inset 0 0 0 1px var(--warn); }   /* 색만으로 구분하지 않게 빗금 */
 .meter.big i { width: 22px; height: 8px; }
 .meter-label { font-size: 12.5px; color: var(--text-3); }
 
@@ -171,7 +179,9 @@ input[type=range] { background: var(--surface-3); }
 .dash-next.done { color: var(--ok); }
 .file-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--line-strong); }
 .file-dot.made { background: var(--ok); border-color: var(--ok); }
-.file-dot.changed { background: var(--warn); border-color: var(--warn); }
+.file-dot.changed { background: var(--warn); border-color: var(--warn); border-radius: 2px; }   /* 다시 만들기 권장은 네모 */
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; font-size: 12.5px; color: var(--text-3); }
+.legend > span { display: inline-flex; align-items: center; gap: 6px; }
 .dash-legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12.5px; color: var(--text-3); margin-top: 14px; }
 .dash-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .dash-empty { padding: 40px; text-align: center; color: var(--text-2); }
@@ -230,3 +240,13 @@ input[type=password], input[type=search], input[type=email] { width: 100%; min-h
 
 /* UI 2차 검토 B4 · 단계 탭을 위 막대에 바로 붙여 사이 틈으로 글자가 비치지 않게 한다 */
 .steps { top: var(--topbar-h); }
+.icon-button { display: inline-grid; place-items: center; min-width: 32px; min-height: 32px; border-radius: 8px; color: var(--text-3); }
+.icon-button:hover { color: var(--text); background: var(--surface-2); }
+
+/* 읽어야 하는 작은 글씨는 12px 이상 */
+.studio-home-link, .listen-levels thead th, .frequency-labels, .engine-chip, .ai-engine-badge, .mv-badge, .mv-takes small, .design-card .mv-spec small, .timing-row strong, .timing-row small, .style-tile .no-sample, .workspace-tag span, .version { font-size: 12px; }
+/* 마스터링 방식의 엔진 이름은 평소엔 숨기고, 카드에 마우스를 올리거나 고를 때만 */
+.algo { display: none; }
+:hover > * > .algo, :hover > .algo, :focus-within .algo { display: inline; }
+.legend .file-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.legend .file-dot.changed { border-radius: 2px; }

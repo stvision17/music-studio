@@ -90,9 +90,10 @@ export function lyricScreen(canvas,audio,backdrop){
     return ok?{k,alpha:mode==='stack'&&k?(Math.abs(k)===1?170:95)/255:1,n:k?1:0}:null;
   }
   function drawLyrics(w,h,t){
-    const cues=song.cues||[];if(!p.captions||!cues.length)return;
+    const cues=song.cues||[];if(!p.captions)return;
     let i=-1;for(let j=0;j<cues.length&&cues[j][0]<=t;j++)i=j;
-    if(i<0)return;
+    // 아직 틀지 않은 곡: 가사 자리가 비어 보이지 않게 안내 한 줄
+    if(i<0){if(audio.paused&&t<.1){const L=layout(w,h);drawText(ctx,[cues.length?'재생하면 가사가 흘러나와요':'재생 버튼을 눌러 들어 보세요'],L.unit*3.6,L.x,L.y,{...L.st,outline:0,shadow:.15,shadow_color:'#000000'},L.unit,NEIGHBOR,1);}return;}
     const [start,end]=cues[i],next=cues[i+1]?.[0],joins=p.neighbors!=='current'&&next!=null&&next-end>=0&&next-end<=BRIDGE&&next>start;
     if(!joins&&t>=end)return;
     let progress=0;

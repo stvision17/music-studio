@@ -1,11 +1,11 @@
 // 내맘플리 · 듣는 사람을 위한 페이지: 곡 목록과 폰 모양 리릭 플레이어(곡마다 저장된 리릭 영상 설정대로)
-import {lyricScreen} from '/lyric-screen.js?v=ui-7';
+import {lyricScreen} from '/lyric-screen.js?v=ui-8';
 const $=id=>document.getElementById(id),audio=$('audio'),screen=lyricScreen($('stage'),audio,$('screenBg'));
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const time=v=>`${Math.floor((v||0)/60)}:${String(Math.floor((v||0)%60)).padStart(2,'0')}`;
 const store={get(k){try{return localStorage.getItem(k);}catch{return null;}},set(k,v){try{localStorage.setItem(k,v);}catch{}}};
 const PLAY='M8 5v14l11-7z',PAUSE='M7 5h4v14H7zM13 5h4v14h-4z';
-let songs=[],current=-1,filter='all';
+let songs=[],current=-1;
 // 셔플: 곡 순서를 한 번 섞어 두고 그 순서로 이전·다음. 반복: off(목록 끝에서 멈춤) → all → one
 const REPEAT='M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2z',ONE='M13 15V9h-1l-2 1v1h1.5v4z';
 const REPEAT_LABEL={off:'반복 안 함',all:'전체 반복',one:'한 곡 반복'};
@@ -17,11 +17,11 @@ const fallback=s=>`<span class="art-fallback" style="--h:${hue(s)}"><span>${esc(
 const artwork=s=>s.cover?`<img src="${esc(s.cover)}" alt="" loading="lazy" decoding="async" width="640" height="640" data-fallback="${esc(s.id)}">`:fallback(s);
 document.addEventListener('error',e=>{const img=e.target;if(img.tagName==='IMG'&&img.dataset.fallback){const s=songs.find(x=>x.id===img.dataset.fallback);if(s)img.outerHTML=fallback(s);}},true);
 
-const shown=()=>{const q=$('search').value.trim().toLowerCase();return songs.filter(s=>(filter!=='finished'||s.finished)&&s.name.toLowerCase().includes(q));};
+const shown=()=>{const q=$('search').value.trim().toLowerCase();return songs.filter(s=>s.name.toLowerCase().includes(q));};
 function list(){
   const items=shown();
-  $('songCount').textContent=songs.length?`${items.length}곡${filter==='finished'?' (완성곡)':''}`:'';
-  $('songs').innerHTML=items.map(s=>`<article class="song-card ${songs[current]?.id===s.id?'playing':''}" data-song="${s.id}"><button class="album" data-play="${s.id}" aria-label="${esc(s.name)} 재생">${artwork(s)}<span class="eq" aria-hidden="true"><i></i><i></i><i></i></span></button><h3 title="${esc(s.name)}">${esc(s.name)}</h3><div class="song-meta"><span>${s.finished?'완성곡':'작업 중인 곡'}</span><span>${time(s.duration)}</span></div></article>`).join('');
+  $('songCount').textContent=songs.length?`${items.length}곡`:'';
+  $('songs').innerHTML=items.map(s=>`<article class="song-card ${songs[current]?.id===s.id?'playing':''}" data-song="${s.id}"><button class="album" data-play="${s.id}" aria-label="${esc(s.name)} 재생">${artwork(s)}<span class="eq" aria-hidden="true"><i></i><i></i><i></i></span></button><h3 title="${esc(s.name)}">${esc(s.name)}</h3><div class="song-meta"><span>${time(s.duration)}</span></div></article>`).join('');
   $('catalogMessage').textContent=items.length?'':songs.length?'찾는 곡이 없습니다. 다른 이름으로 찾아보세요.':'아직 올라온 곡이 없습니다. 작업실에서 곡을 완성하면 여기에서 들을 수 있습니다.';
 }
 function selectSong(index){
@@ -70,9 +70,16 @@ $('repeat').onclick=()=>{repeat={off:'all',all:'one',one:'off'}[repeat];store.se
 modeState();
 
 document.addEventListener('click',e=>{
-  const b=e.target.closest('[data-play]');if(b)play(songs.findIndex(s=>s.id===b.dataset.play));
-  const f=e.target.closest('[data-filter]');if(f){filter=f.dataset.filter;document.querySelectorAll('[data-filter]').forEach(x=>{x.classList.toggle('active',x===f);x.setAttribute('aria-pressed',String(x===f));});list();}
+  const b=e.target.closest('[data-play]');if(b){play(songs.findIndex(s=>s.id===b.dataset.play));sheet(false);}
 });
+// 스마트폰: 플레이어 화면은 그대로 두고, '목록'을 누르면 곡 목록·소개·연결을 전체 화면으로 덮어 연다
+function sheet(open){
+  if(document.body.classList.contains('sheet-open')===open)return;
+  document.body.classList.toggle('sheet-open',open);$('openSheet').setAttribute('aria-expanded',String(open));
+  if(open){$('page').scrollTop=0;$('closeSheet').focus();}else $('openSheet').focus();
+}
+$('openSheet').onclick=()=>sheet(true);$('closeSheet').onclick=()=>sheet(false);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')sheet(false);});
 $('search').addEventListener('input',list);
 // 왼쪽 페이지: 휠 한 번에 한 화면. 곡 목록 안에서는 목록을 먼저 끝까지 내린다
 {const page=$('page'),grid=$('songs'),pages=[...page.querySelectorAll('main > section')];let lock=0;
