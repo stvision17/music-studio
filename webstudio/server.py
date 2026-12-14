@@ -19,7 +19,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from studio.media import probe as _probe
 from studio.project import safe_name
 from studio.reference import reference_library
-from studio.subtitles import parse, validate
+from studio.subtitles import parse, to_lrc, validate
 from . import auth, jobs, store
 from .dsp import Tune, signature
 from .i2mv import rekey_timeline
@@ -485,6 +485,13 @@ def media_file(track_id: str, kind: str, download: bool = False, output: str = '
         name = quote(safe_name(track['name'])+'_srt.srt')
         headers = {'Content-Disposition': f"attachment; filename*=UTF-8''{name}"} if download else {}
         return Response(srt, media_type='application/x-subrip; charset=utf-8', headers=headers)
+    elif kind == 'lrc':
+        srt = track.get('srt') or ''
+        if not srt.strip():
+            raise ValueError('저장한 자막이 없습니다.')
+        name = quote(safe_name(track['name'])+'.lrc')
+        headers = {'Content-Disposition': f"attachment; filename*=UTF-8''{name}"} if download else {}
+        return Response(to_lrc(parse(srt), track['name']), media_type='text/plain; charset=utf-8', headers=headers)
     elif kind == 'output':
         item = next((o for o in track['outputs'] if o['id'] == output), None)
         if not item:

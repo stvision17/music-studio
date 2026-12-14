@@ -233,7 +233,7 @@ export function lyricsView(track, capabilities) {
       </details>
       <details class="advanced timing-advanced"><summary>SRT 붙여넣기 · 내보내기</summary>
         <label class="select-field spaced">SRT<textarea id="srt" class="mono" rows="7" placeholder="00:00:01,000 --> 00:00:04,000">${esc(track.srt)}</textarea></label>
-        <div class="timing-actions spaced"><button class="btn small" data-timing="apply-srt">표에 적용</button><button class="text-link" data-timing="reset-srt">표의 내용으로 복원</button><button class="btn small" data-download="srt">↓ SRT 다운로드</button></div>
+        <div class="timing-actions spaced"><button class="btn small" data-timing="apply-srt">표에 적용</button><button class="text-link" data-timing="reset-srt">표의 내용으로 복원</button><button class="btn small" data-download="srt">↓ SRT 다운로드</button><button class="btn small" data-download="lrc">↓ LRC 다운로드</button></div>
       </details>
     </fieldset>
   </section>`;

@@ -184,3 +184,17 @@ def align_lyrics(audio: Path, lyrics: str, model_dir: Path, model_name='small', 
         gc.collect()
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
+
+
+def to_lrc(cues: list[Cue], title: str = '', artist: str = 'hoons') -> str:
+    """LRC 가사: 구절 시작마다 [mm:ss.xx]. 다음 구절까지 비는 동안(간주)은 빈 줄로 가사를 지운다."""
+    def stamp(seconds):
+        cs = round(seconds * 100)
+        return f'[{cs // 6000:02d}:{cs // 100 % 60:02d}.{cs % 100:02d}]'
+    rows = [f'[ti:{title}]', f'[ar:{artist}]'] if title else []
+    for i, cue in enumerate(cues):
+        rows.append(stamp(cue.start) + ' '.join(line.strip() for line in cue.text.splitlines() if line.strip()))
+        following = cues[i + 1].start if i + 1 < len(cues) else None
+        if following is None or following - cue.end > .5:
+            rows.append(stamp(cue.end))
+    return '\n'.join(rows) + '\n'

@@ -553,7 +553,7 @@ document.addEventListener('click',async e=>{
     else if(b.hasAttribute('data-listen-play'))$('playButton').click();
     else if(b.hasAttribute('data-listen-stop')){const a=$('audio');a.pause();a.currentTime=0;}
     else if(b.dataset.listen){await chooseTrack(current(),b.dataset.listen,true);document.querySelectorAll('[data-listen]').forEach(n=>n.classList.toggle('active',n.dataset.listen===getMode()));}
-    else if(b.dataset.download){if(b.dataset.download==='srt')await saveText();const a=document.createElement('a');a.href=V.media(current(),b.dataset.download,true);a.download='';a.click();}
+    else if(b.dataset.download){if(['srt','lrc'].includes(b.dataset.download))await saveText();const a=document.createElement('a');a.href=V.media(current(),b.dataset.download,true);a.download='';a.click();}
     else if(b.dataset.uploadPlatform){uploadDrafts[selected]=P.uploadTemplate(current(),b.dataset.uploadPlatform);render();}
     else if(b.dataset.copy){const field=document.querySelector(`[data-upload="${b.dataset.copy}"]`);await copyText(field?.value||'');notify('복사했습니다.');}
     else if(b.dataset.dismissJob){await api(`/jobs/${b.dataset.dismissJob}`,{method:'DELETE'});delete state.jobs[b.dataset.dismissJob];renderJobs();}
