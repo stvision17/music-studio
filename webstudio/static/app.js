@@ -85,7 +85,7 @@ let playlistForm={name:'내맘플리',loops:'1',fade:'1',picked:[]};
 function restorePlaylist(){const f=playlistForm;if($('playlistName'))$('playlistName').value=f.name;if($('playlistLoops'))$('playlistLoops').value=f.loops;if($('playlistFade'))$('playlistFade').value=f.fade;document.querySelectorAll('[data-playlist-track]:not(:disabled)').forEach(c=>c.checked=f.picked.includes(c.dataset.playlistTrack));}
 function rememberPlaylist(){playlistForm={name:$('playlistName')?.value??playlistForm.name,loops:$('playlistLoops')?.value??playlistForm.loops,fade:$('playlistFade')?.value??playlistForm.fade,picked:[...document.querySelectorAll('[data-playlist-track]:checked')].map(c=>c.dataset.playlistTrack)};}
 function render(){
-  const restoreFocus=holdFocus($('main'));
+  const restoreFocus=holdFocus($('main'));holdScroll();
   timingEditor?.destroy();timingEditor=null;
   renderSidebar();const t=current(),tracks=activeTracks();
   if(view==='home')$('main').innerHTML=V.dashboardView(tracks,Object.values(state.jobs));
@@ -103,9 +103,9 @@ function render(){
   if($('timingEditor'))timingEditor=mountTiming(t,{persist:saveTiming,notify});
   if(view==='studio'&&step==='video'&&!aiStatus.loaded)loadAiStatus();
   refreshAiDialog();
-  applyPanes();renderedKey=key();drawCharts();drawVideoPreview();renderJobs();syncListenPlay();if(t&&view==='studio'&&step==='video'&&videoKind==='i2mv')I.mount(t,videoSettings(),{notify,onChange:drawVideoPreview,...i2mvHooks(t),onSelect:index=>{if(current()?.id===t.id&&videoKind==='i2mv'){previewLines[t.id+':i2mv']=index;const select=$('previewLyric');if(select)select.value=index;}}}).then(()=>drawVideoPreview());
-  if(t&&view==='studio'&&step==='video'&&videoKind==='aimv')M.after(t);
-  stickyTop();restoreFocus();
+  applyPanes();renderedKey=key();drawCharts();drawVideoPreview();renderJobs();syncListenPlay();if(t&&view==='studio'&&step==='video'&&videoKind==='i2mv')I.mount(t,videoSettings(),{notify,onChange:drawVideoPreview,...i2mvHooks(t),onSelect:index=>{if(current()?.id===t.id&&videoKind==='i2mv'){previewLines[t.id+':i2mv']=index;const select=$('previewLyric');if(select)select.value=index;}}}).then(()=>{drawVideoPreview();restoreScroll();});
+  if(t&&view==='studio'&&step==='video'&&videoKind==='aimv'){M.after(t);restoreScroll();}
+  restoreScroll();stickyTop();restoreFocus();
 }
 // 위에 붙는 단계 탭의 아래 끝(화면 폭마다 높이가 달라 재서 넘긴다): 검토 막대·미리보기가 그 아래에 붙는다
 function stickyTop(){const s=document.querySelector('.steps');if(s)document.documentElement.style.setProperty('--sticky-top',Math.round((parseFloat(getComputedStyle(s).top)||0)+s.offsetHeight)+'px');}
@@ -322,7 +322,7 @@ async function renderVideo(kind){
   const missing=P.videoMissing(current(),kind);
   if(missing){
     if(view==='studio'&&step==='video')await saveVideo();
-    view='studio';videoKind=kind;step=missing.step;render();window.scrollTo({top:0,behavior:'smooth'});
+    view='studio';videoKind=kind;step=missing.step;render();scrollTopAll();
     const last=missing.text.replace(/[^가-힣A-Za-z0-9]+$/,'').at(-1)||'',code=last.charCodeAt(0)-0xAC00;
     const subject=code>=0&&code<11172?(code%28?'이':'가'):'이(가)';  // 받침 여부로 조사 선택
     notify(`${P.kindNames[kind]} 제작에는 ${missing.text}${subject} 필요합니다. ${missing.step==='lyrics'?'가사·자막':'영상 설정 · '+P.kindNames[kind]}에서 등록해 주세요.`);
@@ -368,7 +368,7 @@ const actions={
   'finish-flow':async()=>{
     await saveSettings();await saveVideo();
     const done=V.isDone(current());if(!done)await advanceStage(V.DONE);
-    view='files';render();window.scrollTo({top:0,behavior:'smooth'});
+    view='files';render();scrollTopAll();
     notify(done?'설정을 저장했습니다. 필요한 파일을 만드세요.':'영상 설정까지 완료했습니다. 이제 파일 제작에서 필요한 파일을 만드세요.');
   },
   upload:()=>sunoImport.open(),
@@ -521,6 +521,14 @@ const actions={
   'confirm-cleanup':async()=>{const r=await api('/storage/apply',{method:'POST',body:JSON.stringify({phases:[1,2,3,4],track_ids:null})});storage=null;$('dialog').close();await refreshNow();render();notify(`파일 ${r.removed_files}개를 정리했습니다 · ${V.bytes(r.freed_bytes)} 확보${r.failed.length?` (사용 중인 ${r.failed.length}개는 건너뜀)`:''}${r.skipped_busy.length?` · 작업 중인 곡 ${r.skipped_busy.length}개는 건너뜀`:''}`);},
   help:()=>openDialog(`<h2>음악 완성, 이렇게 시작하세요</h2><ol class="help-list"><li>음원을 추가하거나 기존 보관함에서 가져오세요.</li><li><b>자동 튜닝 적용</b> 후 <b>튜닝본 만들기</b>로 전후를 들어보세요.</li><li>마스터링에서 스타일과 목표 음량을 고르고 <b>음악 완성</b>을 누르세요.</li><li>WAV 또는 MP3로 저장하고, 원한다면 가사와 커버 영상을 더하세요.</li></ol><p class="hint">슬라이더 값은 자동 저장됩니다. 가사와 SRT는 ‘가사 · 자막 저장’, 영상은 ‘설정 저장’으로 저장하세요. Deshimmer는 사운드 튜닝의 첫 단계에서 선택할 수 있습니다. 쇼츠·플레이리스트·리릭 비디오 설정은 곡별로 따로 보관합니다. 파일 처리는 이 PC에서 실행되며 외부 서비스로 업로드하지 않습니다.</p><div class="divider"></div><h3>튜닝 기능을 설계할 때 참고한 자료</h3><ul class="help-list"><li><a href="https://www.izotope.com/en/learn/how-to-eq-your-master" target="_blank" rel="noopener">iZotope · 마스터 EQ의 원칙</a></li><li><a href="https://ffmpeg.org/ffmpeg-filters.html" target="_blank" rel="noopener">FFmpeg · 컷 필터, EQ, 압축, 리미터</a></li></ul><p class="hint">추천은 측정 기반의 보수적인 출발점입니다. 곡마다 최선의 설정은 다를 수 있습니다. 완성본 피크는 4배 오버샘플링 추정값입니다.</p>`)
 };
+// 화면은 고정, 기능 칸만 스크롤: 다시 그려도(작업 진행 갱신 등) 칸마다 스크롤 위치를 그대로 둔다
+const scrollMemo={};
+const scrollers=()=>[...document.querySelectorAll('#main, #main [data-pane], #main > .studio-grid > *, #main .dash-table-wrap, #main .timing-card')];
+const scrollKey=el=>[view,step,videoKind,selected,el.id||el.dataset.pane||el.className||'c'+[...el.parentElement.children].indexOf(el)].join('|');
+function holdScroll(){for(const el of scrollers())if(el.getClientRects().length)scrollMemo[scrollKey(el)]=el.scrollTop;}
+function restoreScroll(){for(const el of scrollers()){const v=scrollMemo[scrollKey(el)];if(v&&el.scrollTop!==v)el.scrollTop=v;}}
+// 화면 맨 위로: 문서가 아니라 지금 보이는 기능 칸들을
+function scrollTopAll(){window.scrollTo({top:0});for(const el of scrollers())el.scrollTop=0;}
 // 기능 탭: 그룹마다 고른 칸 하나만 보인다(처음엔 첫 칸). 다시 그려도 고른 칸을 기억한다
 const subPage={};
 function applyPanes(){
@@ -532,17 +540,32 @@ function applyPanes(){
     document.querySelectorAll(`[data-pane-hide^="${group}:"]`).forEach(p=>p.hidden=p.dataset.paneHide===group+':'+on);
   });
 }
+// 탭 = 한 화면 전환: 탭 자리는 그대로, 아래 화면이 통째로 바뀐다(앞 탭이면 위에서, 뒤 탭이면 아래에서 들어옴)
+function openPane(b){
+  const i=b.dataset.sub.indexOf(':'),group=b.dataset.sub.slice(0,i),key=b.dataset.sub.slice(i+1);
+  const tabs=[...b.closest('[data-sub-group]').querySelectorAll('[data-sub]')],from=tabs.findIndex(x=>x.classList.contains('active')),to=tabs.indexOf(b);
+  subPage[group]=key;applyPanes();drawCharts();drawVideoPreview();
+  const pane=document.querySelector(`[data-pane="${group}:${key}"]`);if(!pane||from===to)return;
+  const scroller=pane.closest('.studio-grid > *')||pane;scroller.scrollTop=0;
+  pane.classList.remove('pane-up','pane-down');void pane.offsetWidth;pane.classList.add(to>from?'pane-down':'pane-up');
+  pane.addEventListener('animationend',()=>pane.classList.remove('pane-up','pane-down'),{once:true});
+}
+document.addEventListener('keydown',e=>{
+  const b=e.target.closest?.('[data-sub-group] [data-sub]');if(!b||!['ArrowLeft','ArrowRight'].includes(e.key))return;
+  const tabs=[...b.closest('[data-sub-group]').querySelectorAll('[data-sub]')],n=tabs[(tabs.indexOf(b)+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length];
+  e.preventDefault();n.focus();openPane(n);
+});
 function asset(kind){assetKind=kind;assetTrack=selected;$('assetUpload').accept=kind!=='reference_file'?'image/png,image/jpeg,image/webp':'audio/*';$('assetUpload').click();}
 document.addEventListener('click',async e=>{
   const b=e.target.closest('button,a');if(!b||b.disabled)return;
   try{
-    if(b.dataset.sub){const i=b.dataset.sub.indexOf(':');subPage[b.dataset.sub.slice(0,i)]=b.dataset.sub.slice(i+1);applyPanes();drawCharts();drawVideoPreview();if(b.getBoundingClientRect().top<0)b.scrollIntoView({block:'start'});return;}
+    if(b.dataset.sub){openPane(b);return;}
     if(b.hasAttribute('data-show-more')){b.closest('section').querySelectorAll('[data-more]').forEach(r=>r.hidden=false);b.remove();return;}
     if(b.dataset.view){if(current()&&view==='studio'){if(step==='video')await saveVideo();if(step==='lyrics')await saveText();}view=b.dataset.view;if(view==='library')storage=null;render();}
-    else if(b.dataset.fileTrack){selected=b.dataset.fileTrack;localStorage.setItem('suno-track',selected);await chooseTrack(current());subPage.files='track';render();window.scrollTo({top:0});}
+    else if(b.dataset.fileTrack){selected=b.dataset.fileTrack;localStorage.setItem('suno-track',selected);await chooseTrack(current());subPage.files='track';render();scrollTopAll();}
     else if(b.dataset.make)await makeFile(b.dataset.make,!!b.dataset.force);
     else if(b.dataset.cellMake){if(selected!==b.dataset.cellTrack){selected=b.dataset.cellTrack;localStorage.setItem('suno-track',selected);await chooseTrack(current());render();}await makeFile(b.dataset.cellMake);}
-    else if(b.dataset.reviewI2mv){$('dialog').close();view='studio';step='video';videoKind='i2mv';render();window.scrollTo({top:0,behavior:'smooth'});notify('AI 컷을 검토한 뒤 파일 제작에서 다시 만들어 주세요.');}
+    else if(b.dataset.reviewI2mv){$('dialog').close();view='studio';step='video';videoKind='i2mv';render();scrollTopAll();notify('AI 컷을 검토한 뒤 파일 제작에서 다시 만들어 주세요.');}
     else if(b.dataset.track){if(view==='files'&&b.closest('main')){view='studio';step=V.lastStep(state.tracks[b.dataset.track]);selected=null;}await selectTrack(b.dataset.track);}
     else if(b.dataset.step){if(view!=='studio'){view='studio';render();}await goStep(b.dataset.step,!!b.dataset.advance);}
     else if(b.dataset.aiGroup){const f=aiForm();f.style=P.firstStyle(aiStatus,b.dataset.aiGroup)||f.style;refreshAiDialog();}

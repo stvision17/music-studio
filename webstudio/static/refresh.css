@@ -284,3 +284,55 @@ input[type=password], input[type=search], input[type=email] { width: 100%; min-h
 .track-disc, .mini-art { overflow: hidden; }
 .track-disc img, .mini-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .track-item.selected .track-disc:has(img) { box-shadow: 0 0 0 2px var(--accent); }
+
+/* ================= 화면 고정 · 기능 칸만 스크롤 (넓고 충분히 높은 화면) =================
+   머리말(곡·단계·탭)은 움직이지 않고, 그 아래 기능 칸만 휠로 움직인다. 탭은 한 화면씩 바꾸는 이동 메뉴 */
+.topbar-help { display: none; }
+@media (min-width: 961px) and (min-height: 640px) {
+  html, body { overflow: clip; }
+  .workspace { height: calc(100dvh - var(--player-h)); padding-bottom: 0; display: flex; flex-direction: column; overflow: clip; }
+  .topbar, #jobsPanel { flex: none; }
+  #jobsPanel { max-height: 25vh; overflow: auto; }
+  .workspace-footer { display: none; }
+  .topbar-help { display: inline-flex; }
+  .workspace main { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 16px; }
+  #main > * { flex: none; }
+  /* 기능 칸: 남는 높이를 모두 쓰고 그 안에서만 스크롤 */
+  #main > [data-pane]:not([hidden]), #main > .dash-table-wrap, #main > .timing-card { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+  #main > [data-pane] > .card:only-child { margin: 0; }
+  #main > .studio-grid { flex: 1; min-height: 0; align-items: stretch; }
+  #main > .studio-grid > * { min-height: 0; overflow: auto; overscroll-behavior: contain; align-self: stretch; padding-bottom: 4px; }
+  .studio-grid .sub-tabs { position: sticky; top: 0; z-index: 4; background: var(--bg); padding-top: 2px; }
+  .dash-live { max-height: 22vh; overflow: auto; }
+  /* 표 머리줄은 칸 안에서 붙어 있게 */
+  .playlist-table { overflow: visible; }
+  .table thead th, .dash-table thead th { position: sticky; top: 0; z-index: 2; background: var(--surface); }
+  /* 문서 기준으로 붙어 있던 것들은 칸 기준으로 */
+  .steps { position: static; box-shadow: none; }
+  .step-dock { position: static; max-height: none; overflow: visible; }
+  .timing-card > .timing-heading { top: 0; }
+  .mv-dock { top: 0; }
+  .video-preview-column:not(.i2mv-preview), .i2mv-preview { position: static; }
+  .workspace main { min-height: 0; }
+  .right-column { align-self: stretch; }
+  .mv-scenes { max-height: none; overflow: visible; }
+  /* 탭을 바꾸면 화면이 통째로 넘어간다 */
+  #main:has(.pane-down, .pane-up) { overflow-y: hidden; }   /* 넘어가는 동안 스크롤바가 깜빡이지 않게 */
+  /* 머리말을 한 줄씩 낮게: 작업 칸에 높이를 더 준다 */
+  .track-hero { margin-bottom: 8px; gap: 12px; }
+  .track-hero .cover-art { width: 40px; height: 40px; border-radius: 8px; }
+  .track-hero h2 { font-size: 18px; }
+  .track-hero .hero-meter { display: none; }
+  .steps { padding: 3px; margin-bottom: 10px; border-radius: 11px; }
+  .steps .step { min-height: 36px; padding-block: 0; }
+  .stale-chip { margin: 0 0 8px; padding: 4px 10px; }
+  .video-tabs { margin-bottom: 8px !important; }
+  .video-tabs button { padding: 7px 14px !important; }
+  .sub-tabs { margin-bottom: 10px; }
+  .sub-tabs button { min-height: 34px; }
+  .workspace main { padding-top: 18px; }
+  .pane-down { animation: pane-in-down .28s cubic-bezier(.2,.7,.2,1); }
+  .pane-up { animation: pane-in-up .28s cubic-bezier(.2,.7,.2,1); }
+}
+@keyframes pane-in-down { from { opacity: 0; transform: translateY(28px); } }
+@keyframes pane-in-up { from { opacity: 0; transform: translateY(-28px); } }
