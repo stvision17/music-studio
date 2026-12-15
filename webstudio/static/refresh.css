@@ -264,8 +264,14 @@ input[type=password], input[type=search], input[type=email] { width: 100%; min-h
 .nav-item { white-space: nowrap; }
 /* 표는 높이 제한 없이 페이지와 함께 내려간다(넓은 표만 가로로) */
 .playlist-table { max-height: none; overflow-x: auto; overflow-y: visible; }
-/* 영상 미리보기 열: 따로 스크롤하지 않고 페이지와 함께 */
+/* 영상 미리보기 열: 단계 막대 아래에 붙어 따라오되 안쪽 스크롤은 없다. 캔버스를 화면 높이에 맞춰 줄여 열 전체가 한 화면에 들어오게 */
 .video-preview-column { position: static; max-height: none; overflow: visible; }
+@media (min-width: 961px) { .video-preview-column:not(.i2mv-preview) { position: sticky; top: calc(var(--topbar-h) + 76px); align-self: start; } }
+.video-preview-column .video-actions { display: flex; gap: 8px; padding: 10px; }
+.video-preview-column .video-actions .btn { flex: 1; min-height: 40px; margin: 0; }
+.video-preview-column .render-preview { max-height: max(200px, calc(100dvh - var(--topbar-h) - var(--player-h) - 420px)); }
+.video-preview-column .preview-hint { display: none; }   /* 설명은 처음 한 번 읽으면 충분: 미리보기 크기를 우선 */
+.i2mv-preview { position: static; }
 /* 자막 타이밍 목록은 남는 높이를 모두 쓴다(이 화면의 유일한 스크롤 상자) */
 .timing-list { max-height: max(285px, calc(100dvh - 430px)); }
 /* 곡 머리말을 한 줄 높이로 줄여 본문을 위로 */

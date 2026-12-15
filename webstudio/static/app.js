@@ -529,6 +529,7 @@ function applyPanes(){
     const on=keys.includes(subPage[group])?subPage[group]:keys[0];
     g.querySelectorAll('[data-sub]').forEach(b=>{const yes=b.dataset.sub===group+':'+on;b.classList.toggle('active',yes);b.setAttribute('aria-selected',String(yes));});
     document.querySelectorAll(`[data-pane^="${group}:"]`).forEach(p=>p.hidden=p.dataset.pane!==group+':'+on);
+    document.querySelectorAll(`[data-pane-hide^="${group}:"]`).forEach(p=>p.hidden=p.dataset.paneHide===group+':'+on);
   });
 }
 function asset(kind){assetKind=kind;assetTrack=selected;$('assetUpload').accept=kind!=='reference_file'?'image/png,image/jpeg,image/webp':'audio/*';$('assetUpload').click();}
