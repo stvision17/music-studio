@@ -6,7 +6,7 @@
 <meta name="description" content="만드는 건 내 맘대로, 듣는 건 너 맘대로. 내맘플리가 만든 노래를 듣는 곳.">
 <title>내맘플리 — hoon's music studio</title>
 <link rel="icon" href="/icon.svg">
-<link rel="stylesheet" href="/fonts.css?v=1"><link rel="stylesheet" href="/home.css?v=ui-10">
+<link rel="stylesheet" href="/fonts.css?v=1"><link rel="stylesheet" href="/home.css?v=ui-11">
 </head>
 <body>
 <div class="backdrop" id="backdrop" aria-hidden="true"></div>
@@ -23,6 +23,7 @@
       <p>커피 마실 때, 멍하니 있을 때, 괜히 잠이 안 올 때. 부담 없이 틀어 두세요. 한 곡쯤 마음에 남으면 그걸로 충분합니다.</p>
       <div class="hero-actions"><button class="primary" id="heroPlay">처음부터 듣기</button><a class="secondary" href="#music">곡 목록 보기</a></div>
     </div>
+    <div class="shelf" hidden><h2 class="shelf-title" id="shelfTitle">새로 올라온 곡</h2><div class="shelf-row" id="shelf" aria-labelledby="shelfTitle"></div></div>
   </section>
 
   <section id="music" class="music-section" aria-labelledby="musicTitle">
@@ -78,6 +79,6 @@
   </div>
   <audio id="audio" preload="metadata"></audio>
 </section>
-<script type="module" src="/home.js?v=ui-12"></script>
+<script type="module" src="/home.js?v=ui-13"></script>
 </body>
 </html>

@@ -150,3 +150,14 @@ def test_catalog_cover_is_small_cached_webp(client):
     assert max(Image.open(__import__('io').BytesIO(r.content)).size) == 640
     assert client.get('/api/catalog/t1/audio').headers['cache-control'] == 'no-store'
     assert client.get('/api/catalog/none/cover').headers['cache-control'] == 'no-store'
+
+
+def test_studio_image_thumb(client):
+    from PIL import Image
+    cover = store.DATA/'tracks/t1/c.png'
+    cover.parent.mkdir(parents=True, exist_ok=True)
+    Image.new('RGB', (1500, 1500), 'blue').save(cover)
+    make_track(album_cover='tracks/t1/c.png')
+    r = client.get('/api/tracks/t1/media/album_cover?thumb=true')
+    assert r.headers['content-type'] == 'image/webp'
+    assert client.get('/api/tracks/t1/media/album_cover').headers['content-type'] == 'image/png'

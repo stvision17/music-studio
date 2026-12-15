@@ -70,7 +70,7 @@ async function api(path,options={}){
 function renderSidebar(){
   const tracks=activeTracks();
   $('libraryCount').textContent=tracks.length;
-  $('trackList').innerHTML=tracks.map(t=>`<button class="track-item ${selected===t.id?'selected':''}" data-track="${t.id}"><span class="track-disc">♫</span><span><strong>${V.esc(t.name)}</strong>${t.analysis?V.meter(t):`<small>${t.status==='error'?'분석 실패':'음원 분석 중'}</small>`}</span></button>`).join('')||'<div class="sidebar-empty">아직 등록한 음악이 없어요.<br>첫 음원을 추가해 보세요.</div>';
+  $('trackList').innerHTML=tracks.map(t=>`<button class="track-item ${selected===t.id?'selected':''}" data-track="${t.id}"><span class="track-disc">${V.thumb(t)?`<img src="${V.thumb(t)}" alt="" loading="lazy" decoding="async">`:'♫'}</span><span><strong>${V.esc(t.name)}</strong>${t.analysis?V.meter(t):`<small>${t.status==='error'?'분석 실패':'음원 분석 중'}</small>`}</span></button>`).join('')||'<div class="sidebar-empty">아직 등록한 음악이 없어요.<br>첫 음원을 추가해 보세요.</div>';
   document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
   $('pageLabel').textContent=({home:'대시보드',studio:'스튜디오',files:'파일 제작',library:'음원 보관함',history:'작업 이력'})[view];
   const picker=$('mobileTrack');if(picker&&document.activeElement!==picker)picker.innerHTML='<option value="">음원 선택</option>'+tracks.map(t=>`<option value="${t.id}" ${t.id===selected?'selected':''}>${V.esc(t.name)}</option>`).join('');

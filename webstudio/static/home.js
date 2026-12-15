@@ -17,11 +17,13 @@ const fallback=s=>`<span class="art-fallback" style="--h:${hue(s)}"><span>${esc(
 const artwork=s=>s.cover?`<img src="${esc(s.cover)}" alt="" loading="lazy" decoding="async" width="640" height="640" data-fallback="${esc(s.id)}">`:fallback(s);
 document.addEventListener('error',e=>{const img=e.target;if(img.tagName==='IMG'&&img.dataset.fallback){const s=songs.find(x=>x.id===img.dataset.fallback);if(s)img.outerHTML=fallback(s);}},true);
 
+// 올린 날: 올해면 '12월 14일', 지난해 곡은 연도까지
+const day=v=>{const d=new Date(v);if(!Number.isFinite(+d))return '';const o={month:'long',day:'numeric'};if(d.getFullYear()!==new Date().getFullYear())o.year='numeric';return d.toLocaleDateString('ko-KR',o);};
 const shown=()=>{const q=$('search').value.trim().toLowerCase();return songs.filter(s=>s.name.toLowerCase().includes(q));};
 function list(){
   const items=shown();
   $('songCount').textContent=songs.length?`${items.length}곡`:'';
-  $('songs').innerHTML=items.map(s=>`<article class="song-card ${songs[current]?.id===s.id?'playing':''}" data-song="${s.id}"><button class="album" data-play="${s.id}" aria-label="${esc(s.name)} 재생">${artwork(s)}<span class="eq" aria-hidden="true"><i></i><i></i><i></i></span></button><h3 title="${esc(s.name)}">${esc(s.name)}</h3><div class="song-meta"><span>${time(s.duration)}</span></div></article>`).join('');
+  $('songs').innerHTML=items.map(s=>`<article class="song-card ${songs[current]?.id===s.id?'playing':''}" data-song="${s.id}"><button class="album" data-play="${s.id}" aria-label="${esc(s.name)} 재생">${artwork(s)}<span class="eq" aria-hidden="true"><i></i><i></i><i></i></span></button><h3 title="${esc(s.name)}">${esc(s.name)}</h3><div class="song-meta"><span>${day(s.created)}</span><span>${time(s.duration)}</span></div></article>`).join('');
   $('catalogMessage').textContent=items.length?'':songs.length?'찾는 곡이 없습니다. 다른 이름으로 찾아보세요.':'아직 올라온 곡이 없습니다. 작업실에서 곡을 완성하면 여기에서 들을 수 있습니다.';
 }
 function selectSong(index){
@@ -41,6 +43,7 @@ function playerState(){
   $('toggleIcon').setAttribute('d',playing?PAUSE:PLAY);
   $('toggle').setAttribute('aria-label',playing?'일시정지':'재생');
   document.querySelectorAll('[data-song]').forEach(card=>card.classList.toggle('playing',songs[current]?.id===card.dataset.song));
+  document.querySelectorAll('.shelf-item').forEach(b=>b.classList.toggle('playing',songs[current]?.id===b.dataset.play));
 }
 function playerError(message){$('playerStatus').textContent=message;$('playerStatus').hidden=false;}
 let playRequest=0;
@@ -123,6 +126,9 @@ $('year').textContent=new Date().getFullYear();
 try{
   const response=await fetch('/api/catalog');if(!response.ok)throw Error();
   songs=(await response.json()).songs;list();makeOrder();
+  // 첫 화면: 가장 최근에 올린 다섯 곡의 커버. 누르면 바로 재생
+  const recent=[...songs].sort((a,b)=>String(b.created).localeCompare(String(a.created))).slice(0,5);
+  if(recent.length){$('shelf').innerHTML=recent.map(s=>`<button class="shelf-item" data-play="${s.id}" aria-label="${esc(s.name)} 재생"><span class="shelf-art">${artwork(s)}</span><span class="shelf-name">${esc(s.name)}</span><small>${day(s.created)}</small></button>`).join('');document.querySelector('.shelf').hidden=false;}
   const finished=songs.filter(s=>s.finished).length;
   $('finishedLine').textContent=finished?`지금까지 ${finished}곡을 완성해 올렸습니다.`:'';
   if(songs.length){const last=songs.findIndex(s=>s.id===store.get('nmp-song'));selectSong(last>=0?last:0);makeOrder();}

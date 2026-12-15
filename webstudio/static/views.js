@@ -1,6 +1,8 @@
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const time = s => `${Math.floor((s||0)/60)}:${String(Math.floor((s||0)%60)).padStart(2,'0')}`;
 // bitwize 후보의 두 청취본은 곡 레코드의 bitwize_candidate 안에 있다
+// 곡을 대표하는 그림(앨범 커버 우선)의 작은 WebP 주소. 없으면 null
+export const thumb = t => {const k=['album_cover','image','shorts_image','playlist_image'].find(k=>t?.[k]);return k?`/api/tracks/${t.id}/media/${k}?thumb=true&v=${encodeURIComponent(t[k])}`:null;};
 export const mediaFile = (t, kind) => kind==='bitwize_candidate'?t?.bitwize_candidate?.file:kind==='bitwize_original'?t?.bitwize_candidate?.listen_original:t?.[kind];
 export const media = (t, kind, download=false) => `/api/tracks/${t.id}/media/${kind}?download=${download}&v=${encodeURIComponent((kind==='source'?t.audition_source:null)||mediaFile(t,kind)||'')}`;
 export const defaults = {highpass:25,lowpass:20000,bass:0,mud:0,mid:0,presence:0,harsh:0,air:0,notch_hz:1000,notch_db:0,notch_q:4,compression:0,width:100,fade_in:0,fade_out:0,cleanup:'off',source:'auto',target:-14,style:'vocal',reference:'Universal'};
@@ -28,7 +30,7 @@ export function flowStage(t) {
 }
 export function shell(t, step) {
   const m=t.analysis,stage=flowStage(t);
-  return `<div class="track-hero"><div class="cover-art">${t.image?`<img src="${media(t,'image')}" alt="음원 커버">`:''}</div><div><div class="row"><h2>${esc(t.name)}</h2><button data-action="rename" class="text-link icon-button" aria-label="음원 이름 변경" title="이름 바꾸기"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></button></div><div class="track-meta"><span>${m?time(m.duration):'분석 중'}</span><span>48 kHz 스테레오</span><span>${t.master?'마스터링 완료':'작업 중'}</span><span>원본은 그대로 보관합니다</span>${(t.suno?.song_url||'').startsWith('https://suno.com/')?`<a class="text-link" href="${esc(t.suno.song_url)}" target="_blank" rel="noopener noreferrer">Suno 원곡 ↗</a><button data-action="suno-link" class="text-link">링크 바꾸기</button>`:'<button data-action="suno-link" class="text-link">Suno 링크 연결</button>'}</div></div><div class="hero-meter">${meter(t,true)}<small>${(p=>p.done?'완성했습니다':`다음 할 일: ${p.next}`)(progressOf(t))}</small></div></div>
+  return `<div class="track-hero"><div class="cover-art">${thumb(t)?`<img src="${thumb(t)}" alt="">`:''}</div><div><div class="row"><h2>${esc(t.name)}</h2><button data-action="rename" class="text-link icon-button" aria-label="음원 이름 변경" title="이름 바꾸기"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></button></div><div class="track-meta"><span>${m?time(m.duration):'분석 중'}</span><span>48 kHz 스테레오</span><span>${t.master?'마스터링 완료':'작업 중'}</span><span>원본은 그대로 보관합니다</span>${(t.suno?.song_url||'').startsWith('https://suno.com/')?`<a class="text-link" href="${esc(t.suno.song_url)}" target="_blank" rel="noopener noreferrer">Suno 원곡 ↗</a><button data-action="suno-link" class="text-link">링크 바꾸기</button>`:'<button data-action="suno-link" class="text-link">Suno 링크 연결</button>'}</div></div><div class="hero-meter">${meter(t,true)}<small>${(p=>p.done?'완성했습니다':`다음 할 일: ${p.next}`)(progressOf(t))}</small></div></div>
   <nav class="steps" aria-label="음악 완성 단계">${STEPS.map((key,i)=>{const locked=i>stage,done=i<stage&&step!==key;return `<button class="step ${step===key?'active':''} ${locked?'locked':''} ${done?'done':''}" data-step="${key}" ${locked?`aria-disabled="true" title="‘${STEP_NAMES[stage]}’ 단계를 마치면 열립니다"`:''}><b>${locked?'🔒':done?'✓':i+1}</b>${STEP_NAMES[i]}</button>`;}).join('')}${stage>=DONE?'<button class="step finish" data-view="files"><b>✓</b>파일 만들기</button>':''}</nav>`;
 }
 export function empty() {
@@ -124,7 +126,7 @@ export const JOB_NAMES={analyze:'음원 분석',master:'마스터링',preview:'�
 export function dashboardView(tracks,jobs){
   const live=jobs.filter(j=>['running','queued'].includes(j.status)).sort((a,b)=>(a.created||'').localeCompare(b.created||''));
   const done=tracks.filter(t=>progressOf(t).done).length,video=tracks.filter(t=>flowStage(t)>=DONE).length;
-  const cover=t=>{const k=['album_cover','image','shorts_image','playlist_image'].find(k=>t[k]);return k?`<img src="${media(t,k)}" alt="" loading="lazy">`:'♪';};
+  const cover=t=>thumb(t)?`<img src="${thumb(t)}" alt="" loading="lazy" decoding="async">`:'♪';
   const rows=tracks.map(t=>{const p=progressOf(t);
     return `<tr><td><button class="cell" data-track="${t.id}"><span class="dash-name"><span class="cover">${cover(t)}</span><span><strong>${esc(t.name)}</strong><small>${t.analysis?time(t.analysis.duration):'분석 중'}</small></span></span></button></td>
     <td><button class="cell" data-track="${t.id}" tabindex="-1">${meter(t)}</button></td>

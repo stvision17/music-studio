@@ -1,4 +1,4 @@
-import {media, mediaFile, time} from './views.js';
+import {media, mediaFile, time, thumb} from './views.js';
 const audio = document.querySelector('#audio');
 let track=null, mode='source', gainNode=null, context=null, onMode=()=>{}, warning=()=>{};
 const $=id=>document.getElementById(id);
@@ -47,6 +47,7 @@ export async function chooseTrack(next, nextMode='source', preserve=false){
     },{once:true});
   }
   $('playerTitle').textContent=next.name;
+  {const art=document.querySelector('.player .mini-art'),src=thumb(next);if(art)art.innerHTML=src?`<img src="${src}" alt="">`:'♫';}
   $('playerMode').textContent=MODE_NAMES[mode]+' · '+(next.analysis?time(next.analysis.duration):'분석 중');
   $('playButton').disabled=false;applyGain();onMode(mode);drawWave();
 }

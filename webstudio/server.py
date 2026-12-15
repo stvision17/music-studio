@@ -476,7 +476,7 @@ def import_legacy(request: LegacyImport):
 
 
 @app.get('/api/tracks/{track_id}/media/{kind}')
-def media_file(track_id: str, kind: str, download: bool = False, output: str = ''):
+def media_file(track_id: str, kind: str, download: bool = False, output: str = '', thumb: bool = False):
     track = store.track(track_id)
     if kind == 'srt':
         srt = track.get('srt') or ''
@@ -514,6 +514,10 @@ def media_file(track_id: str, kind: str, download: bool = False, output: str = '
         file = store.path(track.get('audition_source', track[kind]) if kind == 'source' else track[kind])
     if not file.is_file():
         raise HTTPException(404, '파일을 찾을 수 없습니다.')
+    # 목록·작은 칸에 쓰는 이미지는 작은 WebP로(원본은 수 MB)
+    if thumb and not download and kind in ('image','album_cover','shorts_image','playlist_image','lyric_background'):
+        from .image_tools import thumbnail
+        return FileResponse(thumbnail(file, store.DATA/'thumbs'), media_type='image/webp')
     filename = safe_name(track['name'])+'_'+kind+file.suffix if download else None
     return FileResponse(file, filename=filename, content_disposition_type='attachment' if download else 'inline')
 

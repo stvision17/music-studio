@@ -279,3 +279,8 @@ input[type=password], input[type=search], input[type=email] { width: 100%; min-h
 .track-hero .cover-art { width: 52px; height: 52px; border-radius: 10px; }
 .track-hero h2 { font-size: 21px; }
 .steps { margin-bottom: 18px; }
+
+/* 실제 곡 커버를 목록·플레이어에 */
+.track-disc, .mini-art { overflow: hidden; }
+.track-disc img, .mini-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.track-item.selected .track-disc:has(img) { box-shadow: 0 0 0 2px var(--accent); }
