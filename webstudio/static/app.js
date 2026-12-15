@@ -71,6 +71,8 @@ async function api(path,options={}){
 function renderSidebar(){
   const tracks=activeTracks();
   $('libraryCount').textContent=tracks.length;
+  // 곡 표시는 바뀔 때만 다시 그린다(작업 진행 갱신마다 커버가 깜빡이고 버튼 포커스가 풀리지 않게)
+  {const c=$('trackCrumb'),t=current(),html=view==='studio'&&t?V.trackCrumb(t):'';if(c&&c.dataset.html!==html){c.innerHTML=html;c.dataset.html=html;}}
   $('trackList').innerHTML=tracks.map(t=>`<button class="track-item ${selected===t.id?'selected':''}" data-track="${t.id}"><span class="track-disc">${V.thumb(t)?`<img src="${V.thumb(t)}" alt="" loading="lazy" decoding="async">`:'♫'}</span><span><strong>${V.esc(t.name)}</strong>${t.analysis?V.meter(t):`<small>${t.status==='error'?'분석 실패':'음원 분석 중'}</small>`}</span></button>`).join('')||'<div class="sidebar-empty">아직 등록한 음악이 없어요.<br>첫 음원을 추가해 보세요.</div>';
   document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
   $('pageLabel').textContent=({home:'대시보드',studio:'스튜디오',files:'파일 제작',library:'음원 보관함',history:'작업 이력'})[view];
@@ -118,8 +120,9 @@ function render(){
     if(!V.STEPS.includes(step)||V.STEPS.indexOf(step)>V.flowStage(t))step=V.lastStep(t);
     const body=step==='tune'?V.tuneView(t,settings(),getMode(),P.cleanupView(t,settings())):step==='master'?V.masterView(t,settings(),getMode(),state.references):step==='lyrics'?P.lyricsView(t,state.capabilities):videoKind==='aimv'?M.view(t,{activeKinds:activeKinds(t.id),comfy:state.comfy}):(P.syncSlots(state),P.videoView(t,videoKind,videoSettings(),previewLines[selected+':'+videoKind]||0,{status:aiStatus,form:aiForm()}));
     // 파일 제작에서 '필요한 설정으로 이동'해 왔으면 돌아가는 길을 항상 보이게
-    const back=backToFiles===t.id?'<button class="back-chip" data-view="files" data-pane-open="files:track" data-back-files>← 파일 제작으로 돌아가기</button>':'';
-    $('main').innerHTML=V.shell(t,step)+back+(V.stale(t)?`<button class="stale-chip" ${step==='master'?'':'data-step="master"'} title="지금 완성본은 바꾸기 전 설정으로 만든 것입니다"><b>튜닝 설정이 바뀌었습니다.</b>${step==='master'?' 아래에서 다시 마스터링하면 완성본에 반영됩니다.':' 마스터링에서 다시 만들면 반영됩니다.'}</button>`:'')+body;
+    const back=backToFiles===t.id?'<button class="back-chip" data-view="files" data-pane-open="files:track" data-back-files>← 파일 제작으로</button>':'';
+    const staleNote=step==='master'?'튜닝 설정이 바뀌었습니다. 아래에서 다시 마스터링하면 완성본에 반영됩니다.':'튜닝 설정이 바뀌었습니다. 마스터링에서 다시 만들면 반영됩니다.';
+    $('main').innerHTML=V.shell(t,step,back+(V.stale(t)?`<button class="stale-chip" ${step==='master'?'':'data-step="master"'} title="${staleNote}">튜닝 바뀜 · 다시 완성</button>`:''))+body;
   }
   if($('timingEditor'))timingEditor=mountTiming(t,{persist:saveTiming,notify});
   if(view==='studio'&&step==='video'&&!aiStatus.loaded)loadAiStatus();
@@ -129,7 +132,7 @@ function render(){
   restoreScroll();stickyTop();restoreFocus();
 }
 // 위에 붙는 단계 탭의 아래 끝(화면 폭마다 높이가 달라 재서 넘긴다): 검토 막대·미리보기가 그 아래에 붙는다
-function stickyTop(){const s=document.querySelector('.steps');if(s)document.documentElement.style.setProperty('--sticky-top',Math.round((parseFloat(getComputedStyle(s).top)||0)+s.offsetHeight)+'px');}
+function stickyTop(){const s=document.querySelector('#main > .page-bar:not(.sub)');if(s)document.documentElement.style.setProperty('--sticky-top',Math.round((parseFloat(getComputedStyle(s).top)||0)+s.offsetHeight)+'px');}
 // i2MV AI 컷 계획: 작업 시작·곡 갱신·자동 생성 중지를 편집기에 넘긴다.
 const drawing=()=>Object.values(state.jobs).some(j=>['running','queued'].includes(j.status)&&['ai_image','i2mv_cut','i2mv_auto'].includes(j.kind));
 // 쇼츠·플레이리스트·리릭 AI 이미지: 장면 설명·프롬프트 저장(입력 중인 글은 designDrafts에 두었다가 칸을 벗어나면 저장)
@@ -162,7 +165,6 @@ function renderJobs(){
   const running=all.filter(j=>active(j)&&!mine(j)),top=running.find(j=>j.status==='running')||running[0];
   const jobs=[...running.filter(j=>j!==top),...failures.filter(j=>!mine(j))].slice(-6);
   $('topJob').innerHTML=top?`<b>${V.esc(V.JOB_NAMES[top.kind]||top.kind)} ${top.status==='queued'?'대기 중':`${Math.round(top.progress*100)}%`}</b><small>${V.esc(state.tracks[top.track_id]?.name||'')}${top.message?` · ${V.esc(short(top.message))}`:''}</small>${running.length>1?`<small>외 ${running.length-1}개</small>`:''}<button class="text-link" data-cancel="${top.id}">취소</button>`:'';
-  document.querySelector('.privacy')?.classList.toggle('hidden',!!top);
   $('jobsPanel').innerHTML=jobs.map(j=>`<div class="job ${j.status==='failed'?'failed':''}">${j.status==='running'?'<span class="busy-dot"></span>':''}<div class="info"><strong>${V.esc(j.name)}</strong><small>${V.esc(short(j.message))}</small>${active(j)?`<progress max="1" value="${j.progress}"></progress>`:''}</div><span class="job-percent">${active(j)?Math.round(j.progress*100)+'%':''}</span>${active(j)?`<button class="text-link" data-cancel="${j.id}">취소</button>`:`<button class="text-link quiet-link" data-dismiss-job="${j.id}" aria-label="이 오류 기록 닫기">닫기</button>`}</div>`).join('');
   if(dock){const j=[...all.filter(x=>mine(x)&&active(x))].at(-1)||failures.filter(mine).at(-1);
     dock.className='step-job'+(j?` ${active(j)?'on':'failed'}`:'');

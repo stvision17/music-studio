@@ -302,7 +302,6 @@ input[type=password], input[type=search], input[type=email] { width: 100%; min-h
   #main > [data-pane] > .card:only-child { margin: 0; }
   #main > .studio-grid { flex: 1; min-height: 0; align-items: stretch; }
   #main > .studio-grid > * { min-height: 0; overflow: auto; overscroll-behavior: contain; align-self: stretch; padding-bottom: 4px; }
-  .studio-grid .sub-tabs { position: sticky; top: 0; z-index: 4; background: var(--bg); padding-top: 2px; }
   .dash-live { max-height: 22vh; overflow: auto; }
   /* 표 머리줄은 칸 안에서 붙어 있게 */
   .playlist-table { overflow: visible; }
@@ -318,8 +317,8 @@ input[type=password], input[type=search], input[type=email] { width: 100%; min-h
   .mv-scenes { max-height: none; overflow: visible; }
   /* AI 영상: 위 설명·엔진 카드는 고정, 클립 목록만 스크롤 */
   #main > .aimv-list { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; margin-top: 10px; }
-  #main > .video-tabs + .card { max-height: 22vh; overflow: auto; overscroll-behavior: contain; padding-top: 14px; padding-bottom: 14px; }
-  #main > .video-tabs + .card .section-title small, #main > .video-tabs + .card .aimv-hint-row { display: none; }
+  #main > .aimv-head { max-height: 22vh; overflow: auto; overscroll-behavior: contain; padding-top: 14px; padding-bottom: 14px; }
+  #main > .aimv-head .section-title small, #main > .aimv-head .aimv-hint-row { display: none; }
   /* 오른쪽 열(작업 버튼 · 들어 보기 · 미리보기)이 한 화면에 들어오게 */
   .step-dock { gap: 10px; }
   .step-dock .step-actions { display: flex; flex-direction: row; flex-wrap: wrap; gap: 8px; padding: 12px; }
@@ -349,8 +348,7 @@ input[type=password], input[type=search], input[type=email] { width: 100%; min-h
   .track-hero > div:nth-child(2) { display: flex; align-items: center; gap: 6px 16px; flex-wrap: wrap; }
   .track-hero .track-meta { margin: 0; font-size: 12.5px; }
   /* 돌아가기 칩은 곡 머리말 오른쪽 끝에(줄을 늘리지 않게) */
-  #main { position: relative; }
-  #main > .back-chip { position: absolute; top: 18px; right: 36px; margin: 0; z-index: 3; }
+
   /* 탭을 바꾸면 화면이 통째로 넘어간다 */
   #main:has(.pane-down, .pane-up) { overflow-y: hidden; }   /* 넘어가는 동안 스크롤바가 깜빡이지 않게 */
   /* 머리말을 한 줄씩 낮게: 작업 칸에 높이를 더 준다 */
@@ -449,3 +447,43 @@ input[type=password], input[type=search], input[type=email] { width: 100%; min-h
 .back-chip { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 10px; padding: 5px 12px; border-radius: var(--radius-xs); border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); font-size: 13px; font-weight: 600; }
 .back-chip:hover { border-color: var(--accent); color: var(--accent); }
 .legacy-head { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; font-size: 14px; }
+
+/* ================= 모든 화면 같은 머리 구조 =================
+   ① 위쪽 막대: 작업 공간 / 화면 이름 / (곡) — 곡 커버·이름·이름 바꾸기·Suno 링크
+   ② 화면 막대(page-bar): 왼쪽 이동(단계·탭), 오른쪽 그 화면의 동작·상태
+   ③ 두 번째 이동 줄(page-bar.sub): 튜닝 기능, 영상 종류 + 기능 탭 */
+.breadcrumb { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+.breadcrumb h1#pageLabel { font-size: 13.5px; font-weight: 700; margin: 0; color: var(--text); white-space: nowrap; }
+.track-crumb { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.track-crumb:empty { display: none; }
+.crumb-cover { width: 24px; height: 24px; border-radius: 5px; overflow: hidden; flex: none; display: grid; place-items: center; background: var(--surface-3); font-size: 12px; color: var(--text-3); }
+.crumb-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.crumb-name { font-size: 14px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 6ch; }
+.crumb-suno { font-size: 12.5px; white-space: nowrap; flex-shrink: 0; }
+.track-crumb .icon-button { min-width: 28px; min-height: 28px; }
+.privacy-note { display: block; color: var(--text-3); }
+.page-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; min-height: 40px; margin: 0 0 10px; border-bottom: 1px solid var(--line); }
+.page-bar.sub { min-height: 34px; border-bottom: 0; margin-bottom: 8px; }
+.page-bar-main { min-width: 0; display: flex; align-items: center; }
+.page-bar-side { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.page-bar :is(.sub-tabs, .steps, .video-tabs) { margin: 0 !important; border-bottom: 0; }
+.page-bar .steps { background: none; border: 0; box-shadow: none; padding: 0; position: static; }
+/* 좁은 화면(페이지 전체 스크롤)에서는 화면 막대가 위에 붙어 따라온다 */
+#main > .page-bar:not(.sub) { position: sticky; top: var(--topbar-h); z-index: 10; background: var(--bg); }
+.page-bar .steps .step { min-height: 38px; padding: 0 14px; }
+.page-bar .sub-tabs button { min-height: 38px; }
+.page-bar.sub .sub-tabs button { min-height: 32px; }
+.page-summary { margin: 0; color: var(--text-2); font-size: 13.5px; }
+.page-bar .legend { margin: 0; }
+.page-bar .stale-chip, .page-bar .back-chip { margin: 0; }
+.video-bar { justify-content: flex-start; }
+.video-bar .sub-tabs { gap: 2px 14px; }
+@media (min-width: 961px) and (min-height: 640px) {
+  :root { --topbar-h: 48px; }
+  #main > .page-bar:not(.sub) { position: static; }
+  .workspace main { padding-top: 8px; }
+}
+@media (max-width: 1100px) { a.crumb-suno { display: none; } }
+@media (max-width: 700px) { .crumb-cover { display: none; } }
+.video-bar > .tab-sep { width: 1px; height: 22px; background: var(--line-strong); margin: 0 6px; }
+.page-bar .legend { flex-wrap: nowrap; white-space: nowrap; font-size: 12px; gap: 4px 12px; }

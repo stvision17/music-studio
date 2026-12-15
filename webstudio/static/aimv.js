@@ -66,7 +66,7 @@ function clipBlock(t,o,c,i,clips){
 export function view(t,o){
   o={...o,kinds:(o.activeKinds||[]).filter(k=>KINDS.includes(k))};
   const data=t.aimv,changed=checks[t.id]?.changed;
-  const head=`${videoTabs('aimv')}<section class="card"><div class="section-title"><div><h2>AI 영상 · LTX-2.5</h2><small>씬 구성 컷의 타이밍과 확정 이미지로 클립마다 움직이는 영상을 만듭니다. ① 영상 생성 → ② 확정 → ③ SR(1080p 다듬기 → 4K). 가사·제목은 파일 제작에서 4K 위에 얹습니다.</small></div></div>
+  const head=`${videoTabs('aimv')}<section class="card aimv-head"><div class="section-title"><div><h2>AI 영상 · LTX-2.5</h2><small>씬 구성 컷의 타이밍과 확정 이미지로 클립마다 움직이는 영상을 만듭니다. ① 영상 생성 → ② 확정 → ③ SR(1080p 다듬기 → 4K). 가사·제목은 파일 제작에서 4K 위에 얹습니다.</small></div></div>
   ${comfyBar(o)}
   ${!data?`<div class="empty-state small"><p>씬 구성에서 만든 컷의 타이밍과 확정 이미지를 가져와 클립으로 나눕니다. 7.5초가 넘는 컷은 이어지는 조각으로 나눕니다.</p><button class="btn primary" data-aimv="import">씬 구성 컷 가져오기</button><button class="btn" data-action="finish-flow">AI 영상 없이 파일 제작으로</button></div>`
   :`${changed?`<p class="notice warning">씬 구성의 컷 타이밍이나 이미지가 바뀌었습니다. <button class="btn small" data-aimv="import" ${o.kinds.length?'disabled':''}>다시 가져오기</button> <small>그대로인 클립의 영상은 유지되고, 바뀐 클립만 새로 만듭니다.</small></p>`:''}
