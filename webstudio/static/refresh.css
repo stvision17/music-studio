@@ -487,3 +487,32 @@ input[type=password], input[type=search], input[type=email] { width: 100%; min-h
 @media (max-width: 700px) { .crumb-cover { display: none; } }
 .video-bar > .tab-sep { width: 1px; height: 22px; background: var(--line-strong); margin: 0 6px; }
 .page-bar .legend { flex-wrap: nowrap; white-space: nowrap; font-size: 12px; gap: 4px 12px; }
+
+/* ================= 입력 구조는 촘촘하게, 보여 주는 부분은 크게 =================
+   숫자·짧은 값 칸은 내용만큼(한 줄에 3~4칸), 설정 열은 좁게, 미리보기·목록·파형 쪽에 폭을 준다 */
+.video-fields { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)) !important; gap: 10px 12px !important; }
+.video-fields > .select-field:has(select), .video-fields > .font-field, .video-fields > .select-field:has(input[type=text]) { grid-column: span 2; }
+.video-fields .style-checks { grid-column: span 2; padding-bottom: 6px; }
+.video-fields input[type=number] { padding-inline: 10px; }
+@media (min-width: 961px) {
+  /* 영상 설정: 설정 열은 좁게(460px), 미리보기 열은 남는 폭 전부 */
+  .production-grid:not(.single) { grid-template-columns: minmax(360px, 460px) minmax(0, 1fr) !important; }
+  /* 가사·자막: 구절 목록을 넓게, 한 구절 편집 칸은 좁게 */
+  .timing-columns { grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); }
+}
+/* 이미지 칸은 그림 크기만큼 */
+.asset-grid { flex-wrap: wrap; }
+.video-asset { flex: 0 1 220px; }
+.asset-picture { height: 124px; }
+.video-asset .text-link { align-self: flex-start; }
+/* 버튼은 글자만큼(옆 칸에 붙여 오른쪽 정렬) */
+.combine-side > .btn.wide { align-self: flex-end; width: auto; min-width: 200px; padding-inline: 24px; }
+.video-preview-column [data-action="ai-open"] { width: auto; align-self: flex-start; padding-inline: 16px; }
+.step-dock .step-actions > .text-link { flex: 0 0 auto !important; }
+/* 튜닝: '튜닝할 소리'와 '자동 튜닝 이유'는 한 줄에 나란히(한 줄 내용에 한 칸씩 쓰지 않게) */
+[data-pane="tune:balance"] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 12px; align-items: start; }
+[data-pane="tune:balance"] > :not(.tune-source, .auto-tune-note) { grid-column: 1 / -1; }
+[data-pane="tune:balance"] > .tune-source:not(:has(+ .auto-tune-note)) { grid-column: 1 / -1; }
+@media (max-width: 960px) { [data-pane="tune:balance"] { grid-template-columns: 1fr; } }
+/* 가사·SRT 입력: 정해진 짧은 줄이라 폭은 글자만큼 */
+#lyrics, #srt { max-width: 560px; }
