@@ -247,6 +247,29 @@ input[type=password], input[type=search], input[type=email] { width: 100%; min-h
 .studio-home-link, .listen-levels thead th, .frequency-labels, .engine-chip, .ai-engine-badge, .mv-badge, .mv-takes small, .design-card .mv-spec small, .timing-row strong, .timing-row small, .style-tile .no-sample, .workspace-tag span, .version { font-size: 12px; }
 /* 마스터링 방식의 엔진 이름은 평소엔 숨기고, 카드에 마우스를 올리거나 고를 때만 */
 .algo { display: none; }
-:hover > * > .algo, :hover > .algo, :focus-within .algo { display: inline; }
+:is(.style-card, .ref-card, .ref-head):is(:hover, :focus-within) .algo { display: inline; }
 .legend .file-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .legend .file-dot.changed { border-radius: 2px; }
+
+/* ---------- 한 화면 한 기능: 기능 탭 + 안쪽 스크롤 상자 없애기 ---------- */
+[hidden] { display: none !important; }
+/* 기능 탭은 밑줄 탭: 위의 '영상 종류' 버튼(상자)과 층이 다르게 보이게 */
+.sub-tabs { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 0 0 14px; border-bottom: 1px solid var(--line); }
+.sub-tabs button { min-height: 38px; padding: 0 2px; margin-bottom: -1px; border-bottom: 2px solid transparent; font-size: 14.5px; font-weight: 600; color: var(--text-3); }
+.sub-tabs button:hover { color: var(--text); }
+.sub-tabs button.active { color: var(--text); border-bottom-color: var(--accent); }
+/* 머리말 여러 줄(곡 · 단계 · 알림 · 영상 종류)을 촘촘하게 */
+.stale-chip { margin: -4px 0 10px; }
+.video-tabs { margin-bottom: 14px !important; }
+.nav-item { white-space: nowrap; }
+/* 표는 높이 제한 없이 페이지와 함께 내려간다(넓은 표만 가로로) */
+.playlist-table { max-height: none; overflow-x: auto; overflow-y: visible; }
+/* 영상 미리보기 열: 따로 스크롤하지 않고 페이지와 함께 */
+.video-preview-column { position: static; max-height: none; overflow: visible; }
+/* 자막 타이밍 목록은 남는 높이를 모두 쓴다(이 화면의 유일한 스크롤 상자) */
+.timing-list { max-height: max(285px, calc(100dvh - 430px)); }
+/* 곡 머리말을 한 줄 높이로 줄여 본문을 위로 */
+.track-hero { margin-bottom: 12px; gap: 14px; }
+.track-hero .cover-art { width: 52px; height: 52px; border-radius: 10px; }
+.track-hero h2 { font-size: 21px; }
+.steps { margin-bottom: 18px; }

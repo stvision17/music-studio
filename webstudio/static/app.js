@@ -97,13 +97,13 @@ function render(){
   else{
     // 열리지 않은 단계에 머물러 있으면 열린 마지막 단계로 돌려보낸다.
     if(!V.STEPS.includes(step)||V.STEPS.indexOf(step)>V.flowStage(t))step=V.lastStep(t);
-    const body=step==='tune'?P.cleanupView(t,settings())+V.tuneView(t,settings(),getMode()):step==='master'?V.masterView(t,settings(),getMode(),state.references):step==='lyrics'?P.lyricsView(t,state.capabilities):videoKind==='aimv'?M.view(t,{activeKinds:activeKinds(t.id),comfy:state.comfy}):(P.syncSlots(state),P.videoView(t,videoKind,videoSettings(),previewLines[selected+':'+videoKind]||0,{status:aiStatus,form:aiForm()}));
+    const body=step==='tune'?V.tuneView(t,settings(),getMode(),P.cleanupView(t,settings())):step==='master'?V.masterView(t,settings(),getMode(),state.references):step==='lyrics'?P.lyricsView(t,state.capabilities):videoKind==='aimv'?M.view(t,{activeKinds:activeKinds(t.id),comfy:state.comfy}):(P.syncSlots(state),P.videoView(t,videoKind,videoSettings(),previewLines[selected+':'+videoKind]||0,{status:aiStatus,form:aiForm()}));
     $('main').innerHTML=V.shell(t,step)+(V.stale(t)?`<button class="stale-chip" ${step==='master'?'':'data-step="master"'} title="지금 완성본은 바꾸기 전 설정으로 만든 것입니다"><b>튜닝 설정이 바뀌었습니다.</b>${step==='master'?' 아래에서 다시 마스터링하면 완성본에 반영됩니다.':' 마스터링에서 다시 만들면 반영됩니다.'}</button>`:'')+body;
   }
   if($('timingEditor'))timingEditor=mountTiming(t,{persist:saveTiming,notify});
   if(view==='studio'&&step==='video'&&!aiStatus.loaded)loadAiStatus();
   refreshAiDialog();
-  renderedKey=key();drawCharts();drawVideoPreview();renderJobs();syncListenPlay();if(t&&view==='studio'&&step==='video'&&videoKind==='i2mv')I.mount(t,videoSettings(),{notify,onChange:drawVideoPreview,...i2mvHooks(t),onSelect:index=>{if(current()?.id===t.id&&videoKind==='i2mv'){previewLines[t.id+':i2mv']=index;const select=$('previewLyric');if(select)select.value=index;}}}).then(()=>drawVideoPreview());
+  applyPanes();renderedKey=key();drawCharts();drawVideoPreview();renderJobs();syncListenPlay();if(t&&view==='studio'&&step==='video'&&videoKind==='i2mv')I.mount(t,videoSettings(),{notify,onChange:drawVideoPreview,...i2mvHooks(t),onSelect:index=>{if(current()?.id===t.id&&videoKind==='i2mv'){previewLines[t.id+':i2mv']=index;const select=$('previewLyric');if(select)select.value=index;}}}).then(()=>drawVideoPreview());
   if(t&&view==='studio'&&step==='video'&&videoKind==='aimv')M.after(t);
   stickyTop();restoreFocus();
 }
@@ -521,14 +521,24 @@ const actions={
   'confirm-cleanup':async()=>{const r=await api('/storage/apply',{method:'POST',body:JSON.stringify({phases:[1,2,3,4],track_ids:null})});storage=null;$('dialog').close();await refreshNow();render();notify(`파일 ${r.removed_files}개를 정리했습니다 · ${V.bytes(r.freed_bytes)} 확보${r.failed.length?` (사용 중인 ${r.failed.length}개는 건너뜀)`:''}${r.skipped_busy.length?` · 작업 중인 곡 ${r.skipped_busy.length}개는 건너뜀`:''}`);},
   help:()=>openDialog(`<h2>음악 완성, 이렇게 시작하세요</h2><ol class="help-list"><li>음원을 추가하거나 기존 보관함에서 가져오세요.</li><li><b>자동 튜닝 적용</b> 후 <b>튜닝본 만들기</b>로 전후를 들어보세요.</li><li>마스터링에서 스타일과 목표 음량을 고르고 <b>음악 완성</b>을 누르세요.</li><li>WAV 또는 MP3로 저장하고, 원한다면 가사와 커버 영상을 더하세요.</li></ol><p class="hint">슬라이더 값은 자동 저장됩니다. 가사와 SRT는 ‘가사 · 자막 저장’, 영상은 ‘설정 저장’으로 저장하세요. Deshimmer는 사운드 튜닝의 첫 단계에서 선택할 수 있습니다. 쇼츠·플레이리스트·리릭 비디오 설정은 곡별로 따로 보관합니다. 파일 처리는 이 PC에서 실행되며 외부 서비스로 업로드하지 않습니다.</p><div class="divider"></div><h3>튜닝 기능을 설계할 때 참고한 자료</h3><ul class="help-list"><li><a href="https://www.izotope.com/en/learn/how-to-eq-your-master" target="_blank" rel="noopener">iZotope · 마스터 EQ의 원칙</a></li><li><a href="https://ffmpeg.org/ffmpeg-filters.html" target="_blank" rel="noopener">FFmpeg · 컷 필터, EQ, 압축, 리미터</a></li></ul><p class="hint">추천은 측정 기반의 보수적인 출발점입니다. 곡마다 최선의 설정은 다를 수 있습니다. 완성본 피크는 4배 오버샘플링 추정값입니다.</p>`)
 };
+// 기능 탭: 그룹마다 고른 칸 하나만 보인다(처음엔 첫 칸). 다시 그려도 고른 칸을 기억한다
+const subPage={};
+function applyPanes(){
+  document.querySelectorAll('[data-sub-group]').forEach(g=>{
+    const group=g.dataset.subGroup,keys=[...g.querySelectorAll('[data-sub]')].map(b=>b.dataset.sub.slice(group.length+1));
+    const on=keys.includes(subPage[group])?subPage[group]:keys[0];
+    g.querySelectorAll('[data-sub]').forEach(b=>{const yes=b.dataset.sub===group+':'+on;b.classList.toggle('active',yes);b.setAttribute('aria-selected',String(yes));});
+    document.querySelectorAll(`[data-pane^="${group}:"]`).forEach(p=>p.hidden=p.dataset.pane!==group+':'+on);
+  });
+}
 function asset(kind){assetKind=kind;assetTrack=selected;$('assetUpload').accept=kind!=='reference_file'?'image/png,image/jpeg,image/webp':'audio/*';$('assetUpload').click();}
 document.addEventListener('click',async e=>{
   const b=e.target.closest('button,a');if(!b||b.disabled)return;
   try{
+    if(b.dataset.sub){const i=b.dataset.sub.indexOf(':');subPage[b.dataset.sub.slice(0,i)]=b.dataset.sub.slice(i+1);applyPanes();drawCharts();drawVideoPreview();if(b.getBoundingClientRect().top<0)b.scrollIntoView({block:'start'});return;}
+    if(b.hasAttribute('data-show-more')){b.closest('section').querySelectorAll('[data-more]').forEach(r=>r.hidden=false);b.remove();return;}
     if(b.dataset.view){if(current()&&view==='studio'){if(step==='video')await saveVideo();if(step==='lyrics')await saveText();}view=b.dataset.view;if(view==='library')storage=null;render();}
-    else if(b.dataset.fileTrack){selected=b.dataset.fileTrack;localStorage.setItem('suno-track',selected);await chooseTrack(current());render();
-      // 고른 곡의 파일 패널을 바로 보이게(오른쪽 '선택' → 왼쪽 아래 만들기 버튼까지의 동선을 줄인다)
-      const top=document.querySelector('.result-hero')?.getBoundingClientRect().top;if(top!==undefined)window.scrollTo({top:top+scrollY-(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--topbar-h'))||60)-16,behavior:'smooth'});}
+    else if(b.dataset.fileTrack){selected=b.dataset.fileTrack;localStorage.setItem('suno-track',selected);await chooseTrack(current());subPage.files='track';render();window.scrollTo({top:0});}
     else if(b.dataset.make)await makeFile(b.dataset.make,!!b.dataset.force);
     else if(b.dataset.cellMake){if(selected!==b.dataset.cellTrack){selected=b.dataset.cellTrack;localStorage.setItem('suno-track',selected);await chooseTrack(current());render();}await makeFile(b.dataset.cellMake);}
     else if(b.dataset.reviewI2mv){$('dialog').close();view='studio';step='video';videoKind='i2mv';render();window.scrollTo({top:0,behavior:'smooth'});notify('AI 컷을 검토한 뒤 파일 제작에서 다시 만들어 주세요.');}
