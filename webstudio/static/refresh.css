@@ -316,6 +316,41 @@ input[type=password], input[type=search], input[type=email] { width: 100%; min-h
   .workspace main { min-height: 0; }
   .right-column { align-self: stretch; }
   .mv-scenes { max-height: none; overflow: visible; }
+  /* AI 영상: 위 설명·엔진 카드는 고정, 클립 목록만 스크롤 */
+  #main > .aimv-list { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; margin-top: 10px; }
+  #main > .video-tabs + .card { max-height: 22vh; overflow: auto; overscroll-behavior: contain; padding-top: 14px; padding-bottom: 14px; }
+  #main > .video-tabs + .card .section-title small, #main > .video-tabs + .card .aimv-hint-row { display: none; }
+  /* 오른쪽 열(작업 버튼 · 들어 보기 · 미리보기)이 한 화면에 들어오게 */
+  .step-dock { gap: 10px; }
+  .step-dock .step-actions { display: flex; flex-direction: row; flex-wrap: wrap; gap: 8px; padding: 12px; }
+  .step-dock .step-actions > .btn { flex: 1 1 140px; margin: 0; }
+  .step-dock .step-actions > :is(.step-job, .text-link) { flex: 1 1 100%; }
+  .step-dock .step-actions .btn { min-height: 36px; padding-inline: 8px; font-size: 13px; }
+  .step-dock .step-actions .step-job:empty { display: none; }
+  .listen-card { padding: 12px 14px; }
+  .listen-card .listen-tabs { margin-top: 8px; }
+  .listen-card .listen-tab { padding: 5px 8px; }
+  .listen-card .listen-levels { margin-top: 8px; }
+  .listen-card .waveform { margin-top: 6px; height: 48px; }
+  .video-preview-column .video-actions.step-actions { display: flex; flex-direction: row; margin-bottom: 10px; padding: 10px; }
+  .video-preview-column > .card { padding: 10px 14px; }
+  /* 미리보기는 열에 남는 높이를 모두 쓴다(버튼·가사 선택을 뺀 나머지) */
+  #main > .studio-grid > .video-preview-column:not(.i2mv-preview) { display: flex; flex-direction: column; }
+  .video-preview-column:not(.i2mv-preview) > .card:not(.video-actions) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .video-preview-column:not(.i2mv-preview) .render-preview { flex: 1; min-height: 120px; max-height: none; width: 100%; aspect-ratio: auto !important; display: block; position: relative; }
+  .video-preview-column:not(.i2mv-preview) .render-preview canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; max-height: none; aspect-ratio: auto !important; object-fit: contain; }
+  .video-preview-column > .card > * + * { margin-top: 6px !important; }
+  .video-preview-column .overlay-hint, .video-preview-column #imagePreviewStatus:empty { display: none; }
+  .listen-card .wave-ticks { display: none; }
+  .video-preview-column .select-field.spaced { margin-top: 8px; gap: 0; font-size: 0; }   /* '미리볼 가사' 글자는 빼고 고르는 칸만(칸 자체가 가사를 보여 줌) */
+  .video-preview-column .select-field.spaced select { font-size: 13px; }
+  .video-preview-column [data-action="ai-open"] { margin-top: 8px; min-height: 36px; }
+  /* 곡 머리말을 한 줄로: 이름 옆에 길이·상태 */
+  .track-hero > div:nth-child(2) { display: flex; align-items: center; gap: 6px 16px; flex-wrap: wrap; }
+  .track-hero .track-meta { margin: 0; font-size: 12.5px; }
+  /* 돌아가기 칩은 곡 머리말 오른쪽 끝에(줄을 늘리지 않게) */
+  #main { position: relative; }
+  #main > .back-chip { position: absolute; top: 18px; right: 36px; margin: 0; z-index: 3; }
   /* 탭을 바꾸면 화면이 통째로 넘어간다 */
   #main:has(.pane-down, .pane-up) { overflow-y: hidden; }   /* 넘어가는 동안 스크롤바가 깜빡이지 않게 */
   /* 머리말을 한 줄씩 낮게: 작업 칸에 높이를 더 준다 */
@@ -410,3 +445,7 @@ input[type=password], input[type=search], input[type=email] { width: 100%; min-h
 #main > .welcome:has(+ .sub-tabs) { margin-bottom: 12px; }
 #main > .welcome:has(+ .sub-tabs) h1 { font-size: 22px; }
 #main > .welcome:has(+ .sub-tabs) p { display: none; }
+/* 파일 제작에서 설정하러 왔을 때 돌아가는 길 */
+.back-chip { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 10px; padding: 5px 12px; border-radius: var(--radius-xs); border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); font-size: 13px; font-weight: 600; }
+.back-chip:hover { border-color: var(--accent); color: var(--accent); }
+.legacy-head { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; font-size: 14px; }

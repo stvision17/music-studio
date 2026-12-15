@@ -12,7 +12,7 @@ import {createSunoImport} from './suno-import.js';
 import {initPlayer,chooseTrack,refreshPlayer,getMode,drawSpectrum,drawWave,syncListenPlay} from './player.js';
 const $=id=>document.getElementById(id);
 let state={tracks:{},jobs:{},references:[],capabilities:{}}, selected=new URLSearchParams(location.search).get('track')||localStorage.getItem('suno-track'),view=new URLSearchParams(location.search).get('track')?'studio':'home',step='tune';
-let videoKind='lyric',videoDrafts={},videoSaves={},previewLines={},uploadByPlatform={};
+let videoKind='lyric',videoDrafts={},videoSaves={},previewLines={},uploadByPlatform={},backToFiles=null;
 const videoSettings=()=>videoDrafts[selected+':'+videoKind]||P.getProfile(current(),videoKind);
 let drafts={},saveTimers={},assetKind='',assetTrack='',polling=false,renderedKey='',toastTimer,timingEditor;
 const textWrites=new Map(), alignmentStarting=new Set();
@@ -117,7 +117,9 @@ function render(){
     // 열리지 않은 단계에 머물러 있으면 열린 마지막 단계로 돌려보낸다.
     if(!V.STEPS.includes(step)||V.STEPS.indexOf(step)>V.flowStage(t))step=V.lastStep(t);
     const body=step==='tune'?V.tuneView(t,settings(),getMode(),P.cleanupView(t,settings())):step==='master'?V.masterView(t,settings(),getMode(),state.references):step==='lyrics'?P.lyricsView(t,state.capabilities):videoKind==='aimv'?M.view(t,{activeKinds:activeKinds(t.id),comfy:state.comfy}):(P.syncSlots(state),P.videoView(t,videoKind,videoSettings(),previewLines[selected+':'+videoKind]||0,{status:aiStatus,form:aiForm()}));
-    $('main').innerHTML=V.shell(t,step)+(V.stale(t)?`<button class="stale-chip" ${step==='master'?'':'data-step="master"'} title="지금 완성본은 바꾸기 전 설정으로 만든 것입니다"><b>튜닝 설정이 바뀌었습니다.</b>${step==='master'?' 아래에서 다시 마스터링하면 완성본에 반영됩니다.':' 마스터링에서 다시 만들면 반영됩니다.'}</button>`:'')+body;
+    // 파일 제작에서 '필요한 설정으로 이동'해 왔으면 돌아가는 길을 항상 보이게
+    const back=backToFiles===t.id?'<button class="back-chip" data-view="files" data-pane-open="files:track" data-back-files>← 파일 제작으로 돌아가기</button>':'';
+    $('main').innerHTML=V.shell(t,step)+back+(V.stale(t)?`<button class="stale-chip" ${step==='master'?'':'data-step="master"'} title="지금 완성본은 바꾸기 전 설정으로 만든 것입니다"><b>튜닝 설정이 바뀌었습니다.</b>${step==='master'?' 아래에서 다시 마스터링하면 완성본에 반영됩니다.':' 마스터링에서 다시 만들면 반영됩니다.'}</button>`:'')+body;
   }
   if($('timingEditor'))timingEditor=mountTiming(t,{persist:saveTiming,notify});
   if(view==='studio'&&step==='video'&&!aiStatus.loaded)loadAiStatus();
@@ -225,12 +227,12 @@ async function job(kind,extra={},id=selected){
   await saveSettings(id);
   const result=await api(`/tracks/${id}/jobs`,{method:'POST',body:JSON.stringify({kind,...extra})});state.jobs[result.id]=result;renderJobs();notify('작업을 시작했습니다. 다른 화면에서도 진행됩니다.');
 }
-async function selectTrack(id){
+async function selectTrack(id,fromDashboard=false){
   if(state.tracks[id]?.archived)throw new Error('보관된 곡입니다. 음원 보관함에서 복원한 뒤 열어 주세요.');
   if(id===selected&&view==='studio')return;
   if(current()&&view==='studio'){if(step==='video')await saveVideo();if(step==='lyrics')await saveText();}
   // 다 만든 곡은 대시보드에서 누르면 바로 그 곡의 파일 화면, 파일 제작 화면 안에서 고르면 그 곡 파일로
-  const done=V.isDone(state.tracks[id]),stay=view==='files'&&done,toFiles=view==='home'&&done;
+  const done=V.isDone(state.tracks[id]),stay=view==='files'&&done,toFiles=fromDashboard&&done;
   selected=id;localStorage.setItem('suno-track',id);
   if(stay||toFiles){view='files';subPage.files='track';}else{view='studio';step=V.lastStep(current());}
   await chooseTrack(current());render();
@@ -344,7 +346,7 @@ async function renderVideo(kind){
   const missing=P.videoMissing(current(),kind);
   if(missing){
     if(view==='studio'&&step==='video')await saveVideo();
-    view='studio';videoKind=kind;step=missing.step;render();scrollTopAll();
+    const from=view==='files'?selected:null;view='studio';videoKind=kind;step=missing.step;backToFiles=from;render();scrollTopAll();
     const last=missing.text.replace(/[^가-힣A-Za-z0-9]+$/,'').at(-1)||'',code=last.charCodeAt(0)-0xAC00;
     const subject=code>=0&&code<11172?(code%28?'이':'가'):'이(가)';  // 받침 여부로 조사 선택
     notify(`${P.kindNames[kind]} 제작에는 ${missing.text}${subject} 필요합니다. ${missing.step==='lyrics'?'가사·자막':'영상 설정 · '+P.kindNames[kind]}에서 등록해 주세요.`);
@@ -390,7 +392,7 @@ const actions={
   'finish-flow':async()=>{
     await saveSettings();await saveVideo();
     const done=V.isDone(current());if(!done)await advanceStage(V.DONE);
-    view='files';subPage.files='track';render();scrollTopAll();
+    view='files';subPage.files='track';backToFiles=null;render();scrollTopAll();
     notify(done?'설정을 저장했습니다. 필요한 파일을 만드세요.':'영상 설정까지 완료했습니다. 이제 파일 제작에서 필요한 파일을 만드세요.');
   },
   upload:()=>sunoImport.open(),
@@ -424,7 +426,7 @@ const actions={
   'image-upload':()=>asset('image'), 'reference-upload':()=>asset('reference_file'),
   rename:()=>openDialog(`<h2>음원 이름 바꾸기</h2><p class="hint">원본 파일 이름은 바뀌지 않습니다.</p><input class="spaced" type="text" id="renameInput" value="${V.esc(current().name)}" maxlength="150"><button class="btn primary spaced" data-action="save-name">저장</button>`),
   'save-name':async()=>{if(timingEditor)await saveText();const t=await api(`/tracks/${selected}`,{method:'PATCH',body:JSON.stringify({name:$('renameInput').value.trim()})});Object.assign(current(),t);$('dialog').close();render();chooseTrack(current(),getMode(),true);},
-  legacy:async()=>{const items=await api('/legacy');openDialog(`<h2>기존 Studio 보관함</h2><p class="hint">선택한 원본과 가사를 웹 작업실로 복사합니다. 기존 프로젝트는 변경하지 않습니다.</p><div class="legacy-items">${items.map(t=>`<label class="legacy-item"><input type="checkbox" data-legacy="${V.esc(t.key)}" ${t.imported?'disabled':''}><span>${V.esc(t.name)}<small><br>${V.esc(t.project)} ${t.imported?'· 이미 불러옴':''}</small></span></label>`).join('')||'<p class="hint">불러올 기존 음원이 없습니다.</p>'}</div><button class="btn primary" data-action="import-legacy">선택 음원 가져오기</button>`);},
+  legacy:async()=>{const items=await api('/legacy');openDialog(`<h2>기존 Studio 보관함</h2><p class="hint">선택한 원본과 가사를 웹 작업실로 복사합니다. 기존 프로젝트는 변경하지 않습니다.</p>${items.some(t=>!t.imported)?'<div class="legacy-head"><label class="row"><input type="checkbox" id="legacyAll"> 전체 선택</label><span id="legacyCount" class="hint" aria-live="polite">0개 선택</span></div>':''}<div class="legacy-items">${items.map(t=>`<label class="legacy-item"><input type="checkbox" data-legacy="${V.esc(t.key)}" ${t.imported?'disabled':''}><span>${V.esc(t.name)}<small><br>${V.esc(t.project)} ${t.imported?'· 이미 불러옴':''}</small></span></label>`).join('')||'<p class="hint">불러올 기존 음원이 없습니다.</p>'}</div><button class="btn primary" data-action="import-legacy" disabled>선택 음원 가져오기</button>`);},
   'import-legacy':async()=>{const keys=[...document.querySelectorAll('[data-legacy]:checked')].map(i=>i.dataset.legacy);if(!keys.length)throw new Error('가져올 음원을 선택해 주세요.');notify('기존 음원을 복사하고 있습니다.');await api('/legacy/import',{method:'POST',body:JSON.stringify({keys})});$('dialog').close();await refresh(true);},
   batch:async()=>{const ids=[...document.querySelectorAll('[data-select-track]:checked')].map(i=>i.dataset.selectTrack);if(!ids.length)throw new Error('자동 완성할 음원을 선택해 주세요.');let n=0;for(const id of ids){await job('master',{settings:{...V.defaults,...state.tracks[id].suggested}},id);n++;}batchSel.clear();document.querySelectorAll('[data-select-track]:checked').forEach(c=>c.checked=false);if($('selectAll'))$('selectAll').checked=false;drawBatch();notify(`${n}곡을 자동 완성 대기열에 추가했습니다.`);},
   'ai-open':()=>openAiDialog(),
@@ -584,12 +586,12 @@ document.addEventListener('click',async e=>{
   try{
     if(b.dataset.sub){openPane(b);return;}
     if(b.hasAttribute('data-show-more')){b.closest('section').querySelectorAll('[data-more]').forEach(r=>r.hidden=false);b.remove();return;}
-    if(b.dataset.view){if(current()&&view==='studio'){if(step==='video')await saveVideo();if(step==='lyrics')await saveText();}view=b.dataset.view;if(b.dataset.paneOpen){const i=b.dataset.paneOpen.indexOf(':');subPage[b.dataset.paneOpen.slice(0,i)]=b.dataset.paneOpen.slice(i+1);}else if(view==='files')subPage.files=V.isDone(current())?'track':'list';if(view==='library')storage=null;render();}
+    if(b.dataset.view){if(current()&&view==='studio'){if(step==='video')await saveVideo();if(step==='lyrics')await saveText();}view=b.dataset.view;backToFiles=null;if(b.dataset.paneOpen){const i=b.dataset.paneOpen.indexOf(':');subPage[b.dataset.paneOpen.slice(0,i)]=b.dataset.paneOpen.slice(i+1);}else if(view==='files')subPage.files=V.isDone(current())?'track':'list';if(view==='library')storage=null;render();}
     else if(b.dataset.fileTrack){selected=b.dataset.fileTrack;localStorage.setItem('suno-track',selected);await chooseTrack(current());subPage.files='track';render();scrollTopAll();}
     else if(b.dataset.make)await makeFile(b.dataset.make,!!b.dataset.force);
     else if(b.dataset.cellMake){if(selected!==b.dataset.cellTrack){selected=b.dataset.cellTrack;localStorage.setItem('suno-track',selected);await chooseTrack(current());render();}await makeFile(b.dataset.cellMake);}
     else if(b.dataset.reviewI2mv){$('dialog').close();view='studio';step='video';videoKind='i2mv';render();scrollTopAll();notify('AI 컷을 검토한 뒤 파일 제작에서 다시 만들어 주세요.');}
-    else if(b.dataset.track){if(view==='files'&&b.closest('main')){view='studio';step=V.lastStep(state.tracks[b.dataset.track]);selected=null;}await selectTrack(b.dataset.track);}
+    else if(b.dataset.track){if(view==='files'&&b.closest('main')){view='studio';step=V.lastStep(state.tracks[b.dataset.track]);selected=null;}await selectTrack(b.dataset.track,view==='home'&&!!b.closest('.dash-table'));}
     else if(b.dataset.step){if(view!=='studio'){view='studio';render();}await goStep(b.dataset.step,!!b.dataset.advance);}
     else if(b.dataset.aiGroup){const f=aiForm();f.style=P.firstStyle(aiStatus,b.dataset.aiGroup)||f.style;refreshAiDialog();}
     else if(b.dataset.aiStyle){aiForm().style=b.dataset.aiStyle;refreshAiDialog();}
@@ -622,6 +624,8 @@ document.addEventListener('click',async e=>{
     else if(b.dataset.action&&actions[b.dataset.action])await actions[b.dataset.action](b);
   }catch(error){notify(error.message);}
 });
+// 기존 Studio 가져오기 창: 전체 선택과 고른 개수
+document.addEventListener('change',e=>{if(e.target.id!=='legacyAll'&&!e.target.dataset.legacy)return;const boxes=[...document.querySelectorAll('[data-legacy]:not(:disabled)')];if(e.target.id==='legacyAll')boxes.forEach(c=>c.checked=e.target.checked);const n=boxes.filter(c=>c.checked).length;if($('legacyAll')){$('legacyAll').checked=n>0&&n===boxes.length;$('legacyAll').indeterminate=n>0&&n<boxes.length;}if($('legacyCount'))$('legacyCount').textContent=`${n}개 선택`;const b=document.querySelector('[data-action="import-legacy"]');if(b){b.disabled=!n;b.textContent=n?`선택 음원 ${n}곡 가져오기`:'선택 음원 가져오기';}});
 document.addEventListener('input',e=>{if(['playlistLoops','playlistFade'].includes(e.target.id))drawPicked();
   if(bitwizeTrackId&&e.target.hasAttribute?.('data-bitwize-style')){(bitwizeForms[bitwizeTrackId]||(bitwizeForms[bitwizeTrackId]={})).style=e.target.value;actions['bitwize-pick']({dataset:{id:bitwizeTrackId}});return;}
   // 장르를 바꾸면 입력한 목표 음량을 버리고 새 장르의 기본값을 쓴다
