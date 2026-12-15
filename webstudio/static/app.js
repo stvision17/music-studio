@@ -1,4 +1,5 @@
 import * as V from './views.js';
+import * as PM from './playlist-math.js';
 import * as P from './production.js';
 import {mountTiming} from './timing.js';
 import {drawImagePreview,complement} from './image-preview.js';
@@ -11,7 +12,7 @@ import {createSunoImport} from './suno-import.js';
 import {initPlayer,chooseTrack,refreshPlayer,getMode,drawSpectrum,drawWave,syncListenPlay} from './player.js';
 const $=id=>document.getElementById(id);
 let state={tracks:{},jobs:{},references:[],capabilities:{}}, selected=new URLSearchParams(location.search).get('track')||localStorage.getItem('suno-track'),view=new URLSearchParams(location.search).get('track')?'studio':'home',step='tune';
-let videoKind='lyric',videoDrafts={},videoSaves={},previewLines={},playlistOrder=[];
+let videoKind='lyric',videoDrafts={},videoSaves={},previewLines={},uploadByPlatform={};
 const videoSettings=()=>videoDrafts[selected+':'+videoKind]||P.getProfile(current(),videoKind);
 let drafts={},saveTimers={},assetKind='',assetTrack='',polling=false,renderedKey='',toastTimer,timingEditor;
 const textWrites=new Map(), alignmentStarting=new Set();
@@ -82,14 +83,32 @@ function holdFocus(container){const a=document.activeElement;if(!container||!a||
 function adopt(t){const old=state.tracks[t.id]||{};state.tracks[t.id]={...t,...Object.fromEntries(['settings_signature','video_status','thumbnail_current','i2mv_draft_current'].filter(k=>!(k in t)&&k in old).map(k=>[k,old[k]]))};return state.tracks[t.id];}
 // 플레이리스트 입력(이름·반복·페이드·선택 곡)은 다른 작업이 끝나 화면을 다시 그려도 그대로 둔다.
 let playlistForm={name:'내맘플리',loops:'1',fade:'1',picked:[]};
-function restorePlaylist(){const f=playlistForm;if($('playlistName'))$('playlistName').value=f.name;if($('playlistLoops'))$('playlistLoops').value=f.loops;if($('playlistFade'))$('playlistFade').value=f.fade;document.querySelectorAll('[data-playlist-track]:not(:disabled)').forEach(c=>c.checked=f.picked.includes(c.dataset.playlistTrack));}
-function rememberPlaylist(){playlistForm={name:$('playlistName')?.value??playlistForm.name,loops:$('playlistLoops')?.value??playlistForm.loops,fade:$('playlistFade')?.value??playlistForm.fade,picked:[...document.querySelectorAll('[data-playlist-track]:checked')].map(c=>c.dataset.playlistTrack)};}
+// 여러 곡 합치기: 고른 순서가 곧 재생 순서(playlistForm.picked). 오른쪽 목록만 다시 그려 왼쪽 스크롤·입력은 그대로 둔다
+const pickable=id=>{const t=state.tracks[id];return t&&!t.archived&&t.master&&V.isDone(t);};
+function restorePlaylist(){const f=playlistForm;f.picked=f.picked.filter(pickable);if($('playlistName'))$('playlistName').value=f.name;if($('playlistLoops'))$('playlistLoops').value=f.loops;if($('playlistFade'))$('playlistFade').value=f.fade;document.querySelectorAll('[data-playlist-track]:not(:disabled)').forEach(c=>c.checked=f.picked.includes(c.dataset.playlistTrack));drawPicked();}
+function rememberPlaylist(){Object.assign(playlistForm,{name:$('playlistName')?.value??playlistForm.name,loops:$('playlistLoops')?.value??playlistForm.loops,fade:$('playlistFade')?.value??playlistForm.fade});}
+function setPicked(ids){playlistForm.picked=ids.filter(pickable);document.querySelectorAll('[data-playlist-track]').forEach(c=>c.checked=playlistForm.picked.includes(c.dataset.playlistTrack));const all=$('playlistAll');if(all){const n=document.querySelectorAll('[data-playlist-track]:not(:disabled)').length;all.checked=n>0&&playlistForm.picked.length===n;all.indeterminate=playlistForm.picked.length>0&&!all.checked;}drawPicked();}
+// 음원 보관함 · 자동 완성: 왼쪽에서 고른 곡을 오른쪽에 모아 개수·총 길이를 보여 준다
+const batchSel=new Set();
+function drawBatch(){
+  const box=$('batchPicked');if(!box)return;
+  const ids=[...document.querySelectorAll('[data-select-track]:checked')].map(c=>c.dataset.selectTrack).filter(id=>state.tracks[id]);batchSel.clear();ids.forEach(id=>batchSel.add(id));
+  const total=ids.reduce((a,id)=>a+(state.tracks[id].analysis?.duration||0),0);
+  box.innerHTML=`<div class="picked-head"><strong>자동 완성할 곡 ${ids.length}</strong>${ids.length?`<span class="hint">총 ${PM.longTime(total)}</span>`:''}</div>`+(ids.length?`<ol>${ids.map((id,i)=>`<li><b>${i+1}</b><span class="picked-name">${V.esc(state.tracks[id].name)}<small>${V.time(state.tracks[id].analysis?.duration)}${state.tracks[id].master?' · 이미 완성(다시 마스터링)':''}</small></span><span class="picked-move"><button data-batch-remove="${id}" aria-label="${V.esc(state.tracks[id].name)} 빼기">×</button></span></li>`).join('')}</ol>`:'<p class="picked-empty">왼쪽 목록에서 체크하면 여기에 모입니다.</p>');
+  const b=document.querySelector('[data-action="batch"]');if(b)b.disabled=!ids.length;
+}
+function drawPicked(){
+  const box=$('playlistPicked');if(!box)return;rememberPlaylist();
+  const ids=playlistForm.picked,dur=ids.map(id=>state.tracks[id].analysis?.duration||0),starts=PM.playlistStarts(dur,playlistForm.fade);
+  box.innerHTML=`<div class="picked-head"><strong>선택한 곡 ${ids.length}</strong>${ids.length?'<button class="text-link quiet-link" data-pick-clear>모두 빼기</button>':''}</div>`+(ids.length?`<ol>${ids.map((id,i)=>`<li><b>${i+1}</b><span class="picked-name">${V.esc(state.tracks[id].name)}<small>${PM.longTime(starts[i])}부터 · ${V.time(dur[i])}</small></span><span class="picked-move"><button data-pick-move="${i}" data-direction="-1" ${i?'':'disabled'} aria-label="${V.esc(state.tracks[id].name)} 위로">↑</button><button data-pick-move="${i}" data-direction="1" ${i<ids.length-1?'':'disabled'} aria-label="${V.esc(state.tracks[id].name)} 아래로">↓</button><button data-pick-remove="${id}" aria-label="${V.esc(state.tracks[id].name)} 빼기">×</button></span></li>`).join('')}</ol>`:'<p class="picked-empty">왼쪽 목록에서 곡을 누르면 여기에 순서대로 쌓입니다.</p>');
+  playlistCheck();
+}
 function render(){
   const restoreFocus=holdFocus($('main'));holdScroll();
   timingEditor?.destroy();timingEditor=null;
   renderSidebar();const t=current(),tracks=activeTracks();
   if(view==='home')$('main').innerHTML=V.dashboardView(tracks,Object.values(state.jobs));
-  else if(view==='library'){$('main').innerHTML=V.libraryView(tracks,archivedTracks(),storage);if(!storage)loadStorage();}
+  else if(view==='library'){$('main').innerHTML=V.libraryView(tracks,archivedTracks(),storage);document.querySelectorAll('[data-select-track]:not(:disabled)').forEach(c=>c.checked=batchSel.has(c.dataset.selectTrack));drawBatch();if(!storage)loadStorage();}
   else if(view==='history')$('main').innerHTML=V.historyView(Object.values(state.tracks).sort(byNewest),Object.values(state.jobs));
   else if(view==='files'){$('main').innerHTML=P.filesView(tracks,t,t?uploadDrafts[selected]:null);restorePlaylist();playlistCheck();}
   else if(!t)$('main').innerHTML=V.empty();
@@ -147,7 +166,7 @@ function renderJobs(){
     dock.className='step-job'+(j?` ${active(j)?'on':'failed'}`:'');
     dock.innerHTML=j?(active(j)?`<b>${STEP_JOB[j.kind]||'처리'} ${j.status==='queued'?'대기 중':`중 · ${Math.round(j.progress*100)}%`}</b><small>${V.esc(short(j.message))}</small><button class="text-link" data-cancel="${j.id}">취소</button>`:`<b>${STEP_JOB[j.kind]||'처리'} 실패</b><small>${V.esc(short(j.message))}</small><button class="text-link quiet-link" data-dismiss-job="${j.id}">닫기</button>`):'';}
   const busy=Object.values(state.jobs).some(j=>j.track_id===selected&&['running','queued'].includes(j.status));
-  for(const sel of [...['preview','master','mp3','analyze','align','video','cleanup','playlist-start','ai-generate','design-prompt','design-revise'].map(n=>`[data-action="${n}"]`),'[data-make]'])document.querySelectorAll(sel).forEach(b=>{if(busy){if(!b.disabled)b.dataset.busyDisabled='1';b.disabled=true;}else if(b.dataset.busyDisabled){b.disabled=false;delete b.dataset.busyDisabled;}});
+  for(const sel of [...['preview','master','mp3','analyze','align','video','cleanup','playlist-start','ai-generate','design-prompt','design-revise'].map(n=>`[data-action="${n}"]`),'[data-make]'])document.querySelectorAll(sel).forEach(b=>{if(busy){b.dataset.busyDisabled='1';b.disabled=true;}else if(b.dataset.busyDisabled){delete b.dataset.busyDisabled;b.disabled=!!b.dataset.problem;}});
   if(timingEditor?.id===selected) {
     const aligning=alignmentStarting.has(selected)||Object.values(state.jobs).some(j=>j.track_id===selected&&j.kind==='align'&&['running','queued'].includes(j.status));
     timingEditor.sync(current(),aligning);
@@ -210,8 +229,11 @@ async function selectTrack(id){
   if(state.tracks[id]?.archived)throw new Error('보관된 곡입니다. 음원 보관함에서 복원한 뒤 열어 주세요.');
   if(id===selected&&view==='studio')return;
   if(current()&&view==='studio'){if(step==='video')await saveVideo();if(step==='lyrics')await saveText();}
-  const stay=view==='files'&&V.isDone(state.tracks[id]);
-  selected=id;localStorage.setItem('suno-track',id);if(!stay){view='studio';step=V.lastStep(current());}await chooseTrack(current());render();
+  // 다 만든 곡은 대시보드에서 누르면 바로 그 곡의 파일 화면, 파일 제작 화면 안에서 고르면 그 곡 파일로
+  const done=V.isDone(state.tracks[id]),stay=view==='files'&&done,toFiles=view==='home'&&done;
+  selected=id;localStorage.setItem('suno-track',id);
+  if(stay||toFiles){view='files';subPage.files='track';}else{view='studio';step=V.lastStep(current());}
+  await chooseTrack(current());render();
 }
 async function uploadFiles(files,mastered=false){
   if(timingEditor)await saveText();
@@ -351,14 +373,14 @@ async function makeFile(kind,force=false){
 }
 // 플레이리스트 합치기: 고른 곡의 해상도가 다르면 경고하고 제작 버튼을 막는다(서버도 같은 조건으로 거부).
 function playlistCheck(){
-  const picked=[...document.querySelectorAll('[data-playlist-track]:checked')],sizes=[...new Set(picked.map(n=>n.dataset.size))];
-  const note=$('playlistCheck'),button=document.querySelector('[data-action="playlist-order"]');
-  const problem=sizes.length>1?`해상도가 서로 다른 곡은 합칠 수 없습니다 (${sizes.join(' / ')}). 영상 설정 · 플레이리스트에서 해상도를 맞춰 주세요.`:'';
-  if(note){note.textContent=problem||(picked.length?`${picked.length}곡 선택 · ${sizes[0]} · ${V.time(picked.reduce((s,n)=>s+(state.tracks[n.dataset.playlistTrack]?.analysis?.duration||0),0))}`:'Shorts·Playlist·Lyric·i2MV는 각 형식의 영상을 만든 적이 있는지 표시합니다. 해상도가 같은 곡끼리만 합칠 수 있습니다.');note.classList.toggle('warning-text',!!problem);}
-  if(button)button.disabled=!!problem;
+  const ids=playlistForm.picked,note=$('playlistCheck'),button=document.querySelector('[data-action="playlist-start"]');
+  const sizes=[...new Set(ids.map(id=>P.playlistSize(state.tracks[id])))],dur=ids.map(id=>state.tracks[id].analysis?.duration||0),loops=Math.max(1,Number(playlistForm.loops)||1);
+  const total=PM.playlistTotal(dur,loops,playlistForm.fade),music=dur.reduce((a,b)=>a+b,0);
+  const problem=!ids.length?'곡을 하나 이상 고르세요.':sizes.length>1?`해상도가 서로 다른 곡은 합칠 수 없습니다 (${sizes.join(' / ')}). 영상 설정 · 플레이리스트에서 해상도를 맞춰 주세요.`:music*loops>12*3600?'한 파일은 최대 12시간까지입니다. 곡 수나 반복 횟수를 줄여 주세요.':'';
+  if(note){note.innerHTML=ids.length?`<strong class="picked-total">총 약 ${PM.longTime(total)}</strong> · 곡 ${PM.longTime(music)}${loops>1?` × ${loops}번`:''}${total-music*loops>0?` + 전환 ${PM.longTime(total-music*loops)}`:''} · ${sizes.join(' / ')}${problem?`<br><span class="warning-text">${V.esc(problem)}</span>`:''}`:V.esc(problem);}
+  if(button){button.dataset.problem=problem?'1':'';button.disabled=!!problem||!!button.dataset.busyDisabled;}
   return problem;
 }
-function orderDialog(){openDialog(`<h2>플레이리스트 순서</h2><p class="hint">위에서 아래로 재생됩니다. 화살표로 순서를 바꾸세요.</p><div>${playlistOrder.map((id,i)=>`<div class="order-item"><b>${i+1}</b><span>${V.esc(state.tracks[id].name)}</span><button data-order="${i}" data-direction="-1" ${i===0?'disabled':''} aria-label="${V.esc(state.tracks[id].name)} 위로">↑</button><button data-order="${i}" data-direction="1" ${i===playlistOrder.length-1?'disabled':''} aria-label="${V.esc(state.tracks[id].name)} 아래로">↓</button></div>`).join('')}</div><button class="btn primary spaced" data-action="playlist-start">이 순서로 플레이리스트 제작</button>`);}
 // 음원 등록: 파일 또는 Suno 링크
 const sunoImport=createSunoImport({api,openDialog,notify,esc:V.esc,pickFile:m=>{uploadMastered=!!m;$('audioUpload').click();},tracks:()=>Object.values(state.tracks),
   onLinked:async t=>{state.tracks[t.id]=Object.assign(state.tracks[t.id]||{},t);render();await refresh();},
@@ -368,7 +390,7 @@ const actions={
   'finish-flow':async()=>{
     await saveSettings();await saveVideo();
     const done=V.isDone(current());if(!done)await advanceStage(V.DONE);
-    view='files';render();scrollTopAll();
+    view='files';subPage.files='track';render();scrollTopAll();
     notify(done?'설정을 저장했습니다. 필요한 파일을 만드세요.':'영상 설정까지 완료했습니다. 이제 파일 제작에서 필요한 파일을 만드세요.');
   },
   upload:()=>sunoImport.open(),
@@ -387,8 +409,7 @@ const actions={
   'save-video':async()=>{await saveVideo();notify('이 음원의 '+P.kindNames[videoKind]+' 설정을 저장했습니다.');},
   'toggle-visible':async()=>{const t=await api(`/tracks/${selected}`,{method:'PATCH',body:JSON.stringify({visible:current().visible===false})});Object.assign(current(),t);render();},
   'import-completed':async()=>{const j=await api('/library/import-completed',{method:'POST'});state.jobs[j.id]=j;renderJobs();notify('기존 보관함의 완성곡을 가져옵니다. 이미 등록한 곡은 중복 생성하지 않습니다.');},
-  'playlist-order':()=>{playlistOrder=[...document.querySelectorAll('[data-playlist-track]:checked')].map(n=>n.dataset.playlistTrack);if(!playlistOrder.length)throw new Error('플레이리스트에 넣을 곡을 선택해 주세요.');const problem=playlistCheck();if(problem)throw new Error(problem);orderDialog();},
-  'playlist-start':async()=>{const j=await api('/playlists/render',{method:'POST',body:JSON.stringify({tracks:playlistOrder,loops:Number($('playlistLoops').value),fade_seconds:Number($('playlistFade').value),name:$('playlistName').value})});state.jobs[j.id]=j;$('dialog').close();renderJobs();notify('플레이리스트 제작을 시작했습니다. 완료 파일은 첫 번째 곡의 제작 이력에 저장됩니다.');},
+  'playlist-start':async()=>{rememberPlaylist();const problem=playlistCheck();if(problem)throw new Error(problem);const ids=playlistForm.picked,total=PM.playlistTotal(ids.map(id=>state.tracks[id].analysis?.duration||0),Number(playlistForm.loops)||1,playlistForm.fade);if(!confirm(`${ids.length}곡을 이 순서로 합쳐 약 ${PM.longTime(total)} 길이의 플레이리스트 영상을 만들까요?`))return;const j=await api('/playlists/render',{method:'POST',body:JSON.stringify({tracks:ids,loops:Number($('playlistLoops').value),fade_seconds:Number($('playlistFade').value),name:$('playlistName').value})});state.jobs[j.id]=j;$('dialog').close();renderJobs();notify('플레이리스트 제작을 시작했습니다. 완료 파일은 첫 번째 곡의 제작 이력에 저장됩니다.');},
   'save-text':async()=>{await saveText();if(timingEditor)notify('가사와 자막을 저장했습니다.');},
   align:async()=>{
     const id=selected,language=$('language')?.value||'auto';
@@ -405,7 +426,7 @@ const actions={
   'save-name':async()=>{if(timingEditor)await saveText();const t=await api(`/tracks/${selected}`,{method:'PATCH',body:JSON.stringify({name:$('renameInput').value.trim()})});Object.assign(current(),t);$('dialog').close();render();chooseTrack(current(),getMode(),true);},
   legacy:async()=>{const items=await api('/legacy');openDialog(`<h2>기존 Studio 보관함</h2><p class="hint">선택한 원본과 가사를 웹 작업실로 복사합니다. 기존 프로젝트는 변경하지 않습니다.</p><div class="legacy-items">${items.map(t=>`<label class="legacy-item"><input type="checkbox" data-legacy="${V.esc(t.key)}" ${t.imported?'disabled':''}><span>${V.esc(t.name)}<small><br>${V.esc(t.project)} ${t.imported?'· 이미 불러옴':''}</small></span></label>`).join('')||'<p class="hint">불러올 기존 음원이 없습니다.</p>'}</div><button class="btn primary" data-action="import-legacy">선택 음원 가져오기</button>`);},
   'import-legacy':async()=>{const keys=[...document.querySelectorAll('[data-legacy]:checked')].map(i=>i.dataset.legacy);if(!keys.length)throw new Error('가져올 음원을 선택해 주세요.');notify('기존 음원을 복사하고 있습니다.');await api('/legacy/import',{method:'POST',body:JSON.stringify({keys})});$('dialog').close();await refresh(true);},
-  batch:async()=>{const ids=[...document.querySelectorAll('[data-select-track]:checked')].map(i=>i.dataset.selectTrack);if(!ids.length)throw new Error('자동 완성할 음원을 선택해 주세요.');let n=0;for(const id of ids){await job('master',{settings:{...V.defaults,...state.tracks[id].suggested}},id);n++;}notify(`${n}곡을 자동 완성 대기열에 추가했습니다.`);},
+  batch:async()=>{const ids=[...document.querySelectorAll('[data-select-track]:checked')].map(i=>i.dataset.selectTrack);if(!ids.length)throw new Error('자동 완성할 음원을 선택해 주세요.');let n=0;for(const id of ids){await job('master',{settings:{...V.defaults,...state.tracks[id].suggested}},id);n++;}batchSel.clear();document.querySelectorAll('[data-select-track]:checked').forEach(c=>c.checked=false);if($('selectAll'))$('selectAll').checked=false;drawBatch();notify(`${n}곡을 자동 완성 대기열에 추가했습니다.`);},
   'ai-open':()=>openAiDialog(),
   'bitwize-open':b=>openBitwize(b.dataset.id||selected),
   'bitwize-pick':b=>schedulePick(b.dataset.id||bitwizeTrackId),
@@ -533,7 +554,7 @@ function scrollTopAll(){window.scrollTo({top:0});for(const el of scrollers())el.
 const subPage={};
 function applyPanes(){
   document.querySelectorAll('[data-sub-group]').forEach(g=>{
-    const group=g.dataset.subGroup,keys=[...g.querySelectorAll('[data-sub]')].map(b=>b.dataset.sub.slice(group.length+1));
+    const group=g.dataset.subGroup,keys=[...g.querySelectorAll('[data-sub]:not(:disabled)')].map(b=>b.dataset.sub.slice(group.length+1));
     const on=keys.includes(subPage[group])?subPage[group]:keys[0];
     g.querySelectorAll('[data-sub]').forEach(b=>{const yes=b.dataset.sub===group+':'+on;b.classList.toggle('active',yes);b.setAttribute('aria-selected',String(yes));});
     document.querySelectorAll(`[data-pane^="${group}:"]`).forEach(p=>p.hidden=p.dataset.pane!==group+':'+on);
@@ -552,16 +573,18 @@ function openPane(b){
 }
 document.addEventListener('keydown',e=>{
   const b=e.target.closest?.('[data-sub-group] [data-sub]');if(!b||!['ArrowLeft','ArrowRight'].includes(e.key))return;
-  const tabs=[...b.closest('[data-sub-group]').querySelectorAll('[data-sub]')],n=tabs[(tabs.indexOf(b)+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length];
+  const tabs=[...b.closest('[data-sub-group]').querySelectorAll('[data-sub]:not(:disabled)')],n=tabs[(tabs.indexOf(b)+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length];
   e.preventDefault();n.focus();openPane(n);
 });
 function asset(kind){assetKind=kind;assetTrack=selected;$('assetUpload').accept=kind!=='reference_file'?'image/png,image/jpeg,image/webp':'audio/*';$('assetUpload').click();}
+// 여러 곡 합치기 왼쪽 표: 줄 아무 곳이나 눌러 고르기
+document.addEventListener('click',e=>{const row=e.target.closest('[data-pick-row]');if(!row||e.target.closest('input,button,a'))return;const c=row.querySelector('[data-playlist-track]');c.checked=!c.checked;c.dispatchEvent(new Event('change',{bubbles:true}));});
 document.addEventListener('click',async e=>{
   const b=e.target.closest('button,a');if(!b||b.disabled)return;
   try{
     if(b.dataset.sub){openPane(b);return;}
     if(b.hasAttribute('data-show-more')){b.closest('section').querySelectorAll('[data-more]').forEach(r=>r.hidden=false);b.remove();return;}
-    if(b.dataset.view){if(current()&&view==='studio'){if(step==='video')await saveVideo();if(step==='lyrics')await saveText();}view=b.dataset.view;if(view==='library')storage=null;render();}
+    if(b.dataset.view){if(current()&&view==='studio'){if(step==='video')await saveVideo();if(step==='lyrics')await saveText();}view=b.dataset.view;if(b.dataset.paneOpen){const i=b.dataset.paneOpen.indexOf(':');subPage[b.dataset.paneOpen.slice(0,i)]=b.dataset.paneOpen.slice(i+1);}else if(view==='files')subPage.files=V.isDone(current())?'track':'list';if(view==='library')storage=null;render();}
     else if(b.dataset.fileTrack){selected=b.dataset.fileTrack;localStorage.setItem('suno-track',selected);await chooseTrack(current());subPage.files='track';render();scrollTopAll();}
     else if(b.dataset.make)await makeFile(b.dataset.make,!!b.dataset.force);
     else if(b.dataset.cellMake){if(selected!==b.dataset.cellTrack){selected=b.dataset.cellTrack;localStorage.setItem('suno-track',selected);await chooseTrack(current());render();}await makeFile(b.dataset.cellMake);}
@@ -580,7 +603,10 @@ document.addEventListener('click',async e=>{
     else if(b.dataset.renderKind)await renderVideo(b.dataset.renderKind);
     else if(b.dataset.cleanup){setSetting('cleanup',b.dataset.cleanup);await saveSettings();render();}
     else if(b.dataset.tuneSource){setSetting('source',b.dataset.tuneSource);await saveSettings();render();}
-    else if(b.dataset.order!==undefined){const i=Number(b.dataset.order),j=i+Number(b.dataset.direction);[playlistOrder[i],playlistOrder[j]]=[playlistOrder[j],playlistOrder[i]];$('dialog').close();orderDialog();}
+    else if(b.dataset.pickMove!==undefined){const i=Number(b.dataset.pickMove),j=i+Number(b.dataset.direction),ids=[...playlistForm.picked];[ids[i],ids[j]]=[ids[j],ids[i]];setPicked(ids);}
+    else if(b.dataset.pickRemove){setPicked(playlistForm.picked.filter(id=>id!==b.dataset.pickRemove));}
+    else if(b.hasAttribute('data-pick-clear')){setPicked([]);}
+    else if(b.dataset.batchRemove){const c=document.querySelector(`[data-select-track="${b.dataset.batchRemove}"]`);if(c)c.checked=false;if($('selectAll'))$('selectAll').checked=false;drawBatch();}
     else if(b.dataset.style){setSetting('style',b.dataset.style);await saveSettings();render();}
     else if(b.dataset.refPick){setSetting('style','reference');setSetting('reference',b.dataset.refPick);await saveSettings();render();}
     else if(b.dataset.target){setSetting('target',Number(b.dataset.target));await saveSettings();render();}
@@ -588,14 +614,15 @@ document.addEventListener('click',async e=>{
     else if(b.hasAttribute('data-listen-stop')){const a=$('audio');a.pause();a.currentTime=0;}
     else if(b.dataset.listen){await chooseTrack(current(),b.dataset.listen,true);document.querySelectorAll('[data-listen]').forEach(n=>n.classList.toggle('active',n.dataset.listen===getMode()));}
     else if(b.dataset.download){if(['srt','lrc'].includes(b.dataset.download))await saveText();const a=document.createElement('a');a.href=V.media(current(),b.dataset.download,true);a.download='';a.click();}
-    else if(b.dataset.uploadPlatform){uploadDrafts[selected]=P.uploadTemplate(current(),b.dataset.uploadPlatform);render();}
+    // 플랫폼을 바꿔도 쓰던 글은 플랫폼별로 남겨 둔다(돌아오면 그대로)
+    else if(b.dataset.uploadPlatform){const t=current(),now=uploadDrafts[selected]||t.upload_text||P.uploadTemplate(t,'youtube'),kept=(uploadByPlatform[selected]||={});kept[now.platform||'youtube']=now;const to=b.dataset.uploadPlatform;uploadDrafts[selected]=kept[to]||(t.upload_text?.platform===to?t.upload_text:P.uploadTemplate(t,to));render();}
     else if(b.dataset.copy){const field=document.querySelector(`[data-upload="${b.dataset.copy}"]`);await copyText(field?.value||'');notify('복사했습니다.');}
     else if(b.dataset.dismissJob){await api(`/jobs/${b.dataset.dismissJob}`,{method:'DELETE'});delete state.jobs[b.dataset.dismissJob];renderJobs();}
     else if(b.dataset.cancel){await api(`/jobs/${b.dataset.cancel}/cancel`,{method:'POST'});notify('취소를 요청했습니다.');}
     else if(b.dataset.action&&actions[b.dataset.action])await actions[b.dataset.action](b);
   }catch(error){notify(error.message);}
 });
-document.addEventListener('input',e=>{
+document.addEventListener('input',e=>{if(['playlistLoops','playlistFade'].includes(e.target.id))drawPicked();
   if(bitwizeTrackId&&e.target.hasAttribute?.('data-bitwize-style')){(bitwizeForms[bitwizeTrackId]||(bitwizeForms[bitwizeTrackId]={})).style=e.target.value;actions['bitwize-pick']({dataset:{id:bitwizeTrackId}});return;}
   // 장르를 바꾸면 입력한 목표 음량을 버리고 새 장르의 기본값을 쓴다
   if(bitwizeTrackId&&e.target.hasAttribute?.('data-bitwize-genre')){clearTimeout(bitwizePickTimer);bitwizePickSeq++;const f=bitwizeForms[bitwizeTrackId]||(bitwizeForms[bitwizeTrackId]={});f.genre=e.target.value;delete f.target;refreshBitwizeDialog();return;}
@@ -619,7 +646,7 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{if(e.target.id==='defaultSlot')P.slotPick.value=e.target.value;});
 // 리릭 부제목을 새로 넣거나 지우면, 제목·부제 배치가 아직 기본값 그대로일 때만 부제목용 기본값과 서로 바꾼다
 document.addEventListener('change',e=>{if(e.target.dataset.video!=='subtitle'||videoKind!=='lyric')return;const s=P.slotValue('lyric',P.slotPick.value),w=P.slotValue('lyric',P.slotPick.value,'x');if(!s||!w||s===w)return;const p=videoSettings(),[from,to]=p.subtitle?.trim()?[s,w]:[w,s],keys=Object.keys(to).filter(k=>/^(title|subtitle)_/.test(k)&&to[k]!==from[k]);if(!keys.length||keys.some(k=>p[k]!==from[k]))return;videoDrafts[selected+':lyric']=P.adaptProfile({...p,...Object.fromEntries(keys.map(k=>[k,to[k]]))},'lyric');render();});
-document.addEventListener('change',e=>{if(e.target.dataset.design){saveDesign(e.target.dataset.designTarget,e.target.dataset.design).catch(error=>notify(error.message));return;}if(['clip_start','clip_duration'].includes(e.target.dataset.video)&&videoKind==='shorts')render();if(e.target.dataset.video==='lyric_y'&&videoKind==='lyric')e.target.value=videoSettings().lyric_y;if(e.target.id==='selectAll')document.querySelectorAll('[data-select-track]:not(:disabled)').forEach(c=>c.checked=e.target.checked);if(e.target.id==='playlistAll')document.querySelectorAll('[data-playlist-track]:not(:disabled)').forEach(c=>c.checked=e.target.checked);if(e.target.id==='playlistAll'||e.target.dataset.playlistTrack){playlistCheck();rememberPlaylist();}if(['playlistName','playlistLoops','playlistFade'].includes(e.target.id))rememberPlaylist();if(e.target.id==='mobileTrack'&&e.target.value)selectTrack(e.target.value).catch(err=>notify(err.message));});
+document.addEventListener('change',e=>{if(e.target.dataset.design){saveDesign(e.target.dataset.designTarget,e.target.dataset.design).catch(error=>notify(error.message));return;}if(['clip_start','clip_duration'].includes(e.target.dataset.video)&&videoKind==='shorts')render();if(e.target.dataset.video==='lyric_y'&&videoKind==='lyric')e.target.value=videoSettings().lyric_y;if(e.target.id==='selectAll')document.querySelectorAll('[data-select-track]:not(:disabled)').forEach(c=>c.checked=e.target.checked);if(e.target.id==='selectAll'||e.target.dataset.selectTrack)drawBatch();if(e.target.dataset.selectTrack&&$('selectAll'))$('selectAll').checked=[...document.querySelectorAll('[data-select-track]:not(:disabled)')].every(c=>c.checked);if(e.target.id==='playlistAll')document.querySelectorAll('[data-playlist-track]:not(:disabled)').forEach(c=>c.checked=e.target.checked);if(e.target.id==='playlistAll')setPicked(e.target.checked?[...playlistForm.picked,...[...document.querySelectorAll('[data-playlist-track]:not(:disabled)')].map(c=>c.dataset.playlistTrack).filter(id=>!playlistForm.picked.includes(id))]:[]);if(e.target.dataset.playlistTrack){const id=e.target.dataset.playlistTrack;setPicked(e.target.checked?[...playlistForm.picked.filter(x=>x!==id),id]:playlistForm.picked.filter(x=>x!==id));}if(['playlistName','playlistLoops','playlistFade'].includes(e.target.id))drawPicked();if(e.target.id==='mobileTrack'&&e.target.value)selectTrack(e.target.value).catch(err=>notify(err.message));});
 let uploadMastered=false;   // 음원 등록 창에서 '마스터링까지 끝낸 음원'을 고르고 파일을 열었는지
 $('audioUpload').onchange=async e=>{const mastered=uploadMastered;uploadMastered=false;try{await uploadFiles([...e.target.files],mastered);}catch(error){notify(error.message);}finally{e.target.value='';}};
 $('assetUpload').onchange=async e=>{const file=e.target.files[0];if(!file)return;await uploadAsset(assetTrack,assetKind,file);e.target.value='';};

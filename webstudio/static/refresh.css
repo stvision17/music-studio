@@ -336,3 +336,77 @@ input[type=password], input[type=search], input[type=email] { width: 100%; min-h
 }
 @keyframes pane-in-down { from { opacity: 0; transform: translateY(28px); } }
 @keyframes pane-in-up { from { opacity: 0; transform: translateY(-28px); } }
+
+/* ---------- 여러 곡 합치기: 왼쪽 고르기 · 오른쪽 고른 순서 ---------- */
+.combine-grid { display: grid; grid-template-columns: minmax(0, 55fr) minmax(0, 45fr); gap: 16px; margin-top: 12px; }
+.combine-side { display: flex; flex-direction: column; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg); }
+.combine-side .playlist-fields { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.pick-row { cursor: pointer; }
+.pick-row:hover td { background: var(--surface-2); }
+.picked-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.picked-list ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.picked-list li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 6px; background: var(--surface); }
+.picked-list li > b { color: var(--text-3); font-size: 12.5px; text-align: right; font-variant-numeric: tabular-nums; }
+.picked-name { min-width: 0; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.picked-name small { display: block; font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.picked-move { display: flex; gap: 2px; }
+.picked-move button { width: 28px; height: 28px; border-radius: 6px; color: var(--text-2); }
+.picked-move button:hover:not(:disabled) { background: var(--surface-3); color: var(--text); }
+.picked-move button:disabled { opacity: .3; }
+.picked-empty { color: var(--text-3); font-size: 13px; padding: 18px 4px; }
+.picked-total { color: var(--accent); font-size: 15px; }
+@media (max-width: 960px) { .combine-grid { grid-template-columns: 1fr; } }
+@media (min-width: 961px) and (min-height: 640px) {
+  #main > [data-pane="files:combine"]:not([hidden]), #main > .pick-pane:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; }
+  .pick-pane > .combine-grid { flex: 1; min-height: 0; margin: 0; }
+  .pick-pane .combine-pick { margin: 0; padding: 0 12px 12px; }
+  .combine-card { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0; }
+  .combine-grid { flex: 1; min-height: 0; }
+  .combine-pick { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+  .combine-side { min-height: 0; }
+  .picked-list { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+}
+
+/* ---------- 선택한 곡 파일: 한 화면 ---------- */
+.file-track { margin: 0; }
+.file-track-head { display: flex; align-items: baseline; gap: 8px 18px; flex-wrap: wrap; }
+.file-track-head h2 { font-size: 20px; }
+.file-stats { color: var(--text-3); font-size: 13px; font-variant-numeric: tabular-nums; }
+.file-stats b { color: var(--text); font-size: 15px; margin-left: 10px; }
+.file-stats b:first-child { margin-left: 0; }
+.file-sub { font-size: 13.5px; font-weight: 650; color: var(--text-2); margin: 18px 0 8px; }
+.file-sub small { font-weight: 400; color: var(--text-3); margin-left: 6px; }
+.file-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.file-tile { display: flex; flex-direction: column; justify-content: space-between; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg); }
+.file-tile strong { display: block; font-size: 14px; }
+.file-tile small { font-size: 12px; color: var(--text-3); }
+.file-tile .row { gap: 8px; flex-wrap: wrap; }
+.file-track .make-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.file-track .make-card { padding: 12px 14px; }
+.file-track .make-card h4 { font-size: 14px; margin: 0 0 4px; }
+.make-row { gap: 10px; margin-top: 10px; align-items: center; flex-wrap: wrap; }
+@media (max-width: 960px) { .file-tiles, .file-track .make-grid { grid-template-columns: 1fr 1fr; } }
+
+/* ---------- 업로드 준비: 플랫폼마다 같은 크기 ---------- */
+.upload-grid { align-items: stretch; }
+.upload-fields { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.upload-fields .target-options { margin-bottom: 0; }
+.upload-fields .select-field { margin: 0; }
+.upload-body { flex: 1; display: flex; flex-direction: column; min-height: 220px; }
+/* 이름·글자 수 한 줄, 그 아래 글 칸이 남는 높이를 끝까지(릴스·틱톡은 제목·태그 자리까지) */
+.upload-fields .upload-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(160px, 1fr); }
+.upload-fields .upload-body .char-count { float: none; }
+.upload-fields .upload-body textarea { grid-column: 1 / -1; height: 100%; min-height: 160px; resize: none; }
+.upload-actions { gap: 8px; flex-wrap: wrap; }
+.sub-tabs button:disabled { opacity: .38; cursor: not-allowed; }
+@media (min-width: 961px) and (min-height: 640px) {
+  #main > [data-pane="files:upload"]:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; }
+  .upload-card { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0; }
+  .upload-grid { flex: 1; min-height: 0; }
+  .upload-body { min-height: 0; }
+  .upload-thumb { min-height: 0; overflow: auto; }
+}
+/* 목록 화면 머리(보관함·이력): 제목 한 줄만, 인사말은 빈 화면에서만 */
+#main > .welcome:has(+ .sub-tabs) { margin-bottom: 12px; }
+#main > .welcome:has(+ .sub-tabs) h1 { font-size: 22px; }
+#main > .welcome:has(+ .sub-tabs) p { display: none; }
