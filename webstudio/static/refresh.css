@@ -318,7 +318,7 @@ input[type=password], input[type=search], input[type=email] { width: 100%; min-h
   /* AI 영상: 위 설명·엔진 카드는 고정, 클립 목록만 스크롤 */
   #main > .aimv-list { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; margin-top: 10px; }
   #main > .aimv-head { max-height: 22vh; overflow: auto; overscroll-behavior: contain; padding-top: 14px; padding-bottom: 14px; }
-  #main > .aimv-head .section-title small, #main > .aimv-head .aimv-hint-row { display: none; }
+  #main > .aimv-head:has(.empty-state) { max-height: none; }
   /* 오른쪽 열(작업 버튼 · 들어 보기 · 미리보기)이 한 화면에 들어오게 */
   .step-dock { gap: 10px; }
   .step-dock .step-actions { display: flex; flex-direction: row; flex-wrap: wrap; gap: 8px; padding: 12px; }
@@ -483,10 +483,11 @@ input[type=password], input[type=search], input[type=email] { width: 100%; min-h
   #main > .page-bar:not(.sub) { position: static; }
   .workspace main { padding-top: 8px; }
 }
-@media (max-width: 1100px) { a.crumb-suno { display: none; } }
+@media (max-width: 1100px) { a.crumb-suno { font-size: 0; } a.crumb-suno::after { content: '↗'; font-size: 13px; } }   /* 좁으면 '↗'만 */
+@media (max-width: 700px) { .topbar .breadcrumb:has(.track-crumb:not(:empty)) { font-size: 0; overflow: visible; } .breadcrumb:has(.track-crumb:not(:empty)) > h1 { display: none; } }   /* 폰: 곡이 있으면 곡 이름·버튼만 */
 @media (max-width: 700px) { .crumb-cover { display: none; } }
 .video-bar > .tab-sep { width: 1px; height: 22px; background: var(--line-strong); margin: 0 6px; }
-.page-bar .legend { flex-wrap: nowrap; white-space: nowrap; font-size: 12px; gap: 4px 12px; }
+@media (min-width: 961px) { .page-bar .legend { flex-wrap: nowrap; white-space: nowrap; font-size: 12px; gap: 4px 12px; } }
 
 /* ================= 입력 구조는 촘촘하게, 보여 주는 부분은 크게 =================
    숫자·짧은 값 칸은 내용만큼(한 줄에 3~4칸), 설정 열은 좁게, 미리보기·목록·파형 쪽에 폭을 준다 */
@@ -516,3 +517,18 @@ input[type=password], input[type=search], input[type=email] { width: 100%; min-h
 @media (max-width: 960px) { [data-pane="tune:balance"] { grid-template-columns: 1fr; } }
 /* 가사·SRT 입력: 정해진 짧은 줄이라 폭은 글자만큼 */
 #lyrics, #srt { max-width: 560px; }
+
+/* ================= 같은 줄의 조작 요소는 같은 높이 =================
+   입력칸·고르기 칸·버튼 40px(작은 버튼 34px). 제목 글자가 두 줄이 돼도 칸은 아래쪽에 나란히 */
+#main :is(input[type=text], input[type=number], input[type=search], input[type=password], input[type=url], select) { height: 40px; box-sizing: border-box; }
+#main .btn:not(.small) { min-height: 40px; height: 40px; }
+#main .btn.small { min-height: 34px; height: 34px; }
+.video-fields, .playlist-fields, .timing-edges { align-items: end; }
+.video-fields .select-field, .playlist-fields .select-field { justify-content: flex-end; }
+.bottom-actions { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+.bottom-actions .btn { margin: 0; }
+.video-actions.step-actions .btn { height: 40px !important; min-height: 40px !important; margin: 0 !important; padding-block: 0 !important; flex: 1 1 0 !important; }
+.timing-transport { align-items: center; }
+.timing-transport .btn { height: 40px; min-height: 40px; }
+/* 비어 있는 상태 줄은 자리를 차지하지 않게 */
+.hint:empty, [data-mv-status]:empty { display: none; }

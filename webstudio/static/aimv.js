@@ -56,7 +56,7 @@ function clipBlock(t,o,c,i,clips){
      ${c.chosen?`<button class="btn small primary" data-aimv="sr" data-clip="${c.id}" ${busy||!comfy?'disabled':''}>▶ SR · 4K (약 10분)</button>`:''}`;
   return `<div class="mv-cut aimv-clip ${status}" id="aimv-${c.id}"><div class="mv-cut-head"><b>CLIP ${num(i+1)}</b><span class="mv-badge ${status==='done'||status==='confirmed'?'approved':status==='draft'?'review':''}">${LABEL[status]}</span><small>${time(start)} – ${time(end)} · ${(c.frames_out/30).toFixed(1)}초${c.parts>1?` · 이어지는 장면 ${c.part+1}/${c.parts}`:''}</small>${foldable(c)&&!working?`<button class="text-link" data-aimv="fold" data-clip="${c.id}">접기</button>`:''}</div>
   <div class="aimv-body"><img class="aimv-source" src="${sourceUrl(t,c)}" alt="시작 이미지" loading="lazy" title="씬 구성 확정 이미지${c.part>0?' · 이 조각은 앞 조각의 마지막 프레임에서 시작합니다':''}">
-  <div class="aimv-fields"><div class="select-field"><div class="aimv-desc-head"><span>움직임 설명 <small class="hint">비워 두면 Claude가 그림과 가사를 보고 제안합니다</small></span>${c.sr||working?'':`<button class="btn small" data-aimv="prompt" data-clip="${c.id}" ${busy?'disabled':''}>✎ Claude로 프롬프트 쓰기</button>`}</div><textarea data-aimv-desc="${c.id}" rows="2" maxlength="500" aria-label="움직임 설명" ${c.sr?'readonly':''} placeholder="예: 커튼이 바람에 천천히 흔들리고 햇빛이 조금씩 밝아진다. 카메라는 아주 느리게 다가간다.">${esc(desc)}</textarea></div>
+  <div class="aimv-fields"><div class="select-field"><div class="aimv-desc-head"><span>움직임 설명 </span>${c.sr||working?'':`<button class="btn small" data-aimv="prompt" data-clip="${c.id}" ${busy?'disabled':''}>✎ Claude로 프롬프트 쓰기</button>`}</div><textarea data-aimv-desc="${c.id}" rows="2" maxlength="500" aria-label="움직임 설명" ${c.sr?'readonly':''} placeholder="예: 커튼이 바람에 천천히 흔들리고 햇빛이 조금씩 밝아진다. 카메라는 아주 느리게 다가간다.">${esc(desc)}</textarea></div>
   <details class="mv-spec"><summary>프롬프트 · 영어${c.prompt?'':' (없음 · 생성할 때 Claude가 씁니다)'}${c.prompt&&c.prompt_stale&&!c.prompt_edited?' <b class="mv-stale">· 설명이 바뀌어 다음 생성 때 새로 씁니다</b>':''}${c.prompt_edited?' <b>· 직접 고침</b>':''}</summary><textarea data-aimv-prompt="${c.id}" rows="5" maxlength="2000" ${c.sr?'readonly':''}>${esc(prompt)}</textarea>
   <label class="hint row"><input type="checkbox" data-aimv-people="${c.id}" ${c.people?'checked':''} ${c.sr?'disabled':''}>사람 움직임 허용 (걷기·머리카락 정도 · 립싱크는 만들지 않음)</label></details></div></div>
   ${media?`<div class="aimv-cands">${media}</div>`:''}
@@ -66,12 +66,12 @@ function clipBlock(t,o,c,i,clips){
 export function view(t,o){
   o={...o,kinds:(o.activeKinds||[]).filter(k=>KINDS.includes(k))};
   const data=t.aimv,changed=checks[t.id]?.changed;
-  const head=`${videoTabs('aimv')}<section class="card aimv-head"><div class="section-title"><div><h2>AI 영상 · LTX-2.5</h2><small>씬 구성 컷의 타이밍과 확정 이미지로 클립마다 움직이는 영상을 만듭니다. ① 영상 생성 → ② 확정 → ③ SR(1080p 다듬기 → 4K). 가사·제목은 파일 제작에서 4K 위에 얹습니다.</small></div></div>
+  const head=`${videoTabs('aimv')}<section class="card aimv-head"><div class="section-title"><div><h2>AI 영상 · LTX-2.5</h2></div></div>
   ${comfyBar(o)}
   ${!data?`<div class="empty-state small"><p>씬 구성에서 만든 컷의 타이밍과 확정 이미지를 가져와 클립으로 나눕니다. 7.5초가 넘는 컷은 이어지는 조각으로 나눕니다.</p><button class="btn primary" data-aimv="import">씬 구성 컷 가져오기</button><button class="btn" data-action="finish-flow">AI 영상 없이 파일 제작으로</button></div>`
-  :`${changed?`<p class="notice warning">씬 구성의 컷 타이밍이나 이미지가 바뀌었습니다. <button class="btn small" data-aimv="import" ${o.kinds.length?'disabled':''}>다시 가져오기</button> <small>그대로인 클립의 영상은 유지되고, 바뀐 클립만 새로 만듭니다.</small></p>`:''}
+  :`${changed?`<p class="notice warning">씬 구성의 컷 타이밍이나 이미지가 바뀌었습니다. <button class="btn small" data-aimv="import" ${o.kinds.length?'disabled':''}>다시 가져오기</button> </p>`:''}
   ${t.i2mv_plan&&t.i2mv_plan.mode!=='ai'?'<p class="notice warning">씬 구성을 i2MV(슬라이드) 방식으로 추천받았습니다. 7.5초가 넘는 컷은 앞 조각의 마지막 프레임에서 이어 그리는 조각으로 나뉩니다. 씬 구성에서 영상 방식을 ‘AI 영상’으로 골라 다시 추천받으면 가사 줄에 맞춘 3~7.5초 컷이 됩니다.</p>':''}
-  <div class="row aimv-hint-row"><p class="hint">SR이 끝나면 그 클립의 초안과 1080p 중간 파일은 지워지고 4K만 남습니다. 확정하면 나머지 후보는 지워집니다.</p>${data.clips.some(foldable)?`<button class="btn small mv-fold-all" data-aimv="fold-all">${showDone?'확정한 클립 모두 접기':`확정한 클립 ${data.clips.filter(foldable).length}개 모두 펼치기`}</button>`:''}</div>`}</section>${data?dock(t,o):''}`;
+  <div class="row aimv-hint-row">${data.clips.some(foldable)?`<button class="btn small mv-fold-all" data-aimv="fold-all">${showDone?'확정한 클립 모두 접기':`확정한 클립 ${data.clips.filter(foldable).length}개 모두 펼치기`}</button>`:''}</div>`}</section>${data?dock(t,o):''}`;
   if(!data)return head;
   return head+(data.aspect==='9:16'?`<div class="spaced">${overlayChecks(false)}</div>`:'')+`<section class="aimv-list ${data.aspect==='9:16'?'aimv-portrait':''}">${data.clips.map((c,i)=>clipBlock(t,o,c,i,data.clips)).join('')}</section>`;
 }

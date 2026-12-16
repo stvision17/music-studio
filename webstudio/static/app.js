@@ -87,7 +87,7 @@ function adopt(t){const old=state.tracks[t.id]||{};state.tracks[t.id]={...t,...O
 let playlistForm={name:'내맘플리',loops:'1',fade:'1',picked:[]};
 // 여러 곡 합치기: 고른 순서가 곧 재생 순서(playlistForm.picked). 오른쪽 목록만 다시 그려 왼쪽 스크롤·입력은 그대로 둔다
 const pickable=id=>{const t=state.tracks[id];return t&&!t.archived&&t.master&&V.isDone(t);};
-function restorePlaylist(){const f=playlistForm;f.picked=f.picked.filter(pickable);if($('playlistName'))$('playlistName').value=f.name;if($('playlistLoops'))$('playlistLoops').value=f.loops;if($('playlistFade'))$('playlistFade').value=f.fade;document.querySelectorAll('[data-playlist-track]:not(:disabled)').forEach(c=>c.checked=f.picked.includes(c.dataset.playlistTrack));drawPicked();}
+function restorePlaylist(){const f=playlistForm;f.picked=f.picked.filter(pickable);if($('playlistName'))$('playlistName').value=f.name;if($('playlistLoops'))$('playlistLoops').value=f.loops;if($('playlistFade'))$('playlistFade').value=f.fade;document.querySelectorAll('[data-playlist-track]:not(:disabled)').forEach(c=>c.checked=f.picked.includes(c.dataset.playlistTrack));setPicked(f.picked);}
 function rememberPlaylist(){Object.assign(playlistForm,{name:$('playlistName')?.value??playlistForm.name,loops:$('playlistLoops')?.value??playlistForm.loops,fade:$('playlistFade')?.value??playlistForm.fade});}
 function setPicked(ids){playlistForm.picked=ids.filter(pickable);document.querySelectorAll('[data-playlist-track]').forEach(c=>c.checked=playlistForm.picked.includes(c.dataset.playlistTrack));const all=$('playlistAll');if(all){const n=document.querySelectorAll('[data-playlist-track]:not(:disabled)').length;all.checked=n>0&&playlistForm.picked.length===n;all.indeterminate=playlistForm.picked.length>0&&!all.checked;}drawPicked();}
 // 음원 보관함 · 자동 완성: 왼쪽에서 고른 곡을 오른쪽에 모아 개수·총 길이를 보여 준다
@@ -110,7 +110,7 @@ function render(){
   timingEditor?.destroy();timingEditor=null;
   renderSidebar();const t=current(),tracks=activeTracks();
   if(view==='home')$('main').innerHTML=V.dashboardView(tracks,Object.values(state.jobs));
-  else if(view==='library'){$('main').innerHTML=V.libraryView(tracks,archivedTracks(),storage);document.querySelectorAll('[data-select-track]:not(:disabled)').forEach(c=>c.checked=batchSel.has(c.dataset.selectTrack));drawBatch();if(!storage)loadStorage();}
+  else if(view==='library'){$('main').innerHTML=V.libraryView(tracks,archivedTracks(),storage);document.querySelectorAll('[data-select-track]:not(:disabled)').forEach(c=>c.checked=batchSel.has(c.dataset.selectTrack));if($('selectAll')){const all=[...document.querySelectorAll('[data-select-track]:not(:disabled)')];$('selectAll').checked=all.length>0&&all.every(c=>c.checked);}drawBatch();if(!storage)loadStorage();}
   else if(view==='history')$('main').innerHTML=V.historyView(Object.values(state.tracks).sort(byNewest),Object.values(state.jobs));
   else if(view==='files'){$('main').innerHTML=P.filesView(tracks,t,t?uploadDrafts[selected]:null);restorePlaylist();playlistCheck();}
   else if(!t)$('main').innerHTML=V.empty();
@@ -129,7 +129,7 @@ function render(){
   refreshAiDialog();
   applyPanes();renderedKey=key();drawCharts();drawVideoPreview();renderJobs();syncListenPlay();if(t&&view==='studio'&&step==='video'&&videoKind==='i2mv')I.mount(t,videoSettings(),{notify,onChange:drawVideoPreview,...i2mvHooks(t),onSelect:index=>{if(current()?.id===t.id&&videoKind==='i2mv'){previewLines[t.id+':i2mv']=index;const select=$('previewLyric');if(select)select.value=index;}}}).then(()=>{drawVideoPreview();restoreScroll();});
   if(t&&view==='studio'&&step==='video'&&videoKind==='aimv'){M.after(t);restoreScroll();}
-  restoreScroll();stickyTop();restoreFocus();
+  scrollCtx=[view,step,videoKind,selected].join('|');restoreScroll();stickyTop();restoreFocus();
 }
 // 위에 붙는 단계 탭의 아래 끝(화면 폭마다 높이가 달라 재서 넘긴다): 검토 막대·미리보기가 그 아래에 붙는다
 function stickyTop(){const s=document.querySelector('#main > .page-bar:not(.sub)');if(s)document.documentElement.style.setProperty('--sticky-top',Math.round((parseFloat(getComputedStyle(s).top)||0)+s.offsetHeight)+'px');}
@@ -177,11 +177,18 @@ function renderJobs(){
   }
   refreshBitwizeDialog();
 }
+// 영상 설정 저장 횟수(곡별): 조회가 저장보다 먼저 시작됐는지 가린다
+const profileWrites=new Map();
 async function refresh(initial=false){
   if(polling)return;polling=true;
   try{
-    const priorWrites=new Map(textWrites);
+    const priorWrites=new Map(textWrites),priorProfiles=new Map(profileWrites);
     const next=await api('/workspace');
+    // 영상 설정도 같은 문제: 저장 전에 시작한 조회가 옛 설정을 들고 와 화면을 되돌리지 않게 방금 저장한 값을 지킨다
+    for(const [id,revision] of profileWrites){
+      if(priorProfiles.get(id)===revision||!state.tracks[id]||!next.tracks[id])continue;
+      next.tracks[id].video_profiles=state.tracks[id].video_profiles;
+    }
     // A poll started before a successful save can carry an older subtitle revision.
     for(const [id,revision] of textWrites) {
       if(priorWrites.get(id)===revision||!state.tracks[id]||!next.tracks[id])continue;
@@ -342,13 +349,13 @@ async function saveText(){
   const values={lyrics:$('lyrics').value,srt:$('srt')?.value||''};
   await saveTiming(selected,values);notify('가사와 자막을 저장했습니다.');
 }
-async function saveVideo(){if(videoKind==='aimv')return;const id=selected,kind=videoKind,k=id+':'+kind,value={...videoSettings()};if(kind==='i2mv')await I.save(id);const task=(videoSaves[k]||Promise.resolve()).catch(()=>{}).then(async()=>{await api(`/tracks/${id}/video-profiles/${kind}`,{method:'PUT',body:JSON.stringify(value)});state.tracks[id].video_profiles={...state.tracks[id].video_profiles,[kind]:value};if(JSON.stringify(videoDrafts[k])===JSON.stringify(value))delete videoDrafts[k];});videoSaves[k]=task;await task;}
+async function saveVideo(){if(videoKind==='aimv')return;const id=selected,kind=videoKind,k=id+':'+kind,value={...videoSettings()};if(kind==='i2mv')await I.save(id);const task=(videoSaves[k]||Promise.resolve()).catch(()=>{}).then(async()=>{await api(`/tracks/${id}/video-profiles/${kind}`,{method:'PUT',body:JSON.stringify(value)});state.tracks[id].video_profiles={...state.tracks[id].video_profiles,[kind]:value};profileWrites.set(id,(profileWrites.get(id)||0)+1);if(JSON.stringify(videoDrafts[k])===JSON.stringify(value))delete videoDrafts[k];});videoSaves[k]=task;await task;}
 async function renderVideo(kind){
   // 필요한 정보가 없으면 실패할 작업을 만들지 않고, 그 정보를 넣는 화면(영상 설정의 해당 탭 / 가사·자막)으로 보낸다.
   const missing=P.videoMissing(current(),kind);
   if(missing){
     if(view==='studio'&&step==='video')await saveVideo();
-    const from=view==='files'?selected:null;view='studio';videoKind=kind;step=missing.step;backToFiles=from;render();scrollTopAll();
+    const from=view==='files'?selected:null;view='studio';videoKind=kind;step=missing.step;backToFiles=from;subPage.video='screen';render();scrollTopAll();
     const last=missing.text.replace(/[^가-힣A-Za-z0-9]+$/,'').at(-1)||'',code=last.charCodeAt(0)-0xAC00;
     const subject=code>=0&&code<11172?(code%28?'이':'가'):'이(가)';  // 받침 여부로 조사 선택
     notify(`${P.kindNames[kind]} 제작에는 ${missing.text}${subject} 필요합니다. ${missing.step==='lyrics'?'가사·자막':'영상 설정 · '+P.kindNames[kind]}에서 등록해 주세요.`);
@@ -410,7 +417,7 @@ const actions={
   'video-default-set':async()=>{const kind=videoKind,platform=P.slotPick.value,slot=`${P.slotName(platform)} ${P.kindNames[kind]}`;if(!confirm(`지금 화면의 설정을 '${slot}' 기본값 칸에 저장할까요?
 (제목·부제 글자와 쇼츠 구간은 곡마다 달라 넣지 않습니다.${kind==='lyric'&&videoSettings().subtitle?.trim()?' 부제목이 있어 부제목용 기본값으로 저장합니다.':''}${P.slotValue(kind,platform,videoSettings().subtitle)?' 이 칸에 저장해 둔 이전 값은 바뀝니다.':''})`))return;const r=await api(`/video-defaults/${kind}?platform=${platform}`,{method:'PUT',body:JSON.stringify({...videoSettings()})});if(platform==='common')state.video_defaults={...state.video_defaults,[r.kind]:r.defaults};else state.video_presets={...state.video_presets,[platform]:{...state.video_presets?.[platform],[r.kind]:r.defaults}};render();notify(`'${slot}' 기본값을 저장했습니다. 다른 곡에서 같은 칸을 골라 '기본값 불러오기'로 채울 수 있습니다.`);},
   'video-default-apply':()=>{const kind=videoKind,platform=P.slotPick.value,d=P.slotValue(kind,platform,videoSettings().subtitle),slot=`${P.slotName(platform)} ${P.kindNames[kind]}`;if(!d)throw new Error(`'${slot}' 기본값 칸이 비어 있습니다. 마음에 드는 설정에서 '기본값 저장'을 먼저 눌러 주세요.`);videoDrafts[selected+':'+kind]=P.adaptProfile({...videoSettings(),...P.toPct(d)},kind);render();notify(`'${slot}' 기본값을 채웠습니다. '설정 저장'을 눌러야 이 곡에 저장됩니다.`);},
-  'save-video':async()=>{await saveVideo();notify('이 음원의 '+P.kindNames[videoKind]+' 설정을 저장했습니다.');},
+  'save-video':async b=>{const label=b?.textContent;if(b){b.disabled=true;b.textContent='저장 중…';}try{await saveVideo();}finally{if(b?.isConnected){b.disabled=false;b.textContent=label;}}notify('이 음원의 '+P.kindNames[videoKind]+' 설정을 저장했습니다.');},
   'toggle-visible':async()=>{const t=await api(`/tracks/${selected}`,{method:'PATCH',body:JSON.stringify({visible:current().visible===false})});Object.assign(current(),t);render();},
   'import-completed':async()=>{const j=await api('/library/import-completed',{method:'POST'});state.jobs[j.id]=j;renderJobs();notify('기존 보관함의 완성곡을 가져옵니다. 이미 등록한 곡은 중복 생성하지 않습니다.');},
   'playlist-start':async()=>{rememberPlaylist();const problem=playlistCheck();if(problem)throw new Error(problem);const ids=playlistForm.picked,total=PM.playlistTotal(ids.map(id=>state.tracks[id].analysis?.duration||0),Number(playlistForm.loops)||1,playlistForm.fade);if(!confirm(`${ids.length}곡을 이 순서로 합쳐 약 ${PM.longTime(total)} 길이의 플레이리스트 영상을 만들까요?`))return;const j=await api('/playlists/render',{method:'POST',body:JSON.stringify({tracks:ids,loops:Number($('playlistLoops').value),fade_seconds:Number($('playlistFade').value),name:$('playlistName').value})});state.jobs[j.id]=j;$('dialog').close();renderJobs();notify('플레이리스트 제작을 시작했습니다. 완료 파일은 첫 번째 곡의 제작 이력에 저장됩니다.');},
@@ -428,7 +435,7 @@ const actions={
   'image-upload':()=>asset('image'), 'reference-upload':()=>asset('reference_file'),
   rename:()=>openDialog(`<h2>음원 이름 바꾸기</h2><p class="hint">원본 파일 이름은 바뀌지 않습니다.</p><input class="spaced" type="text" id="renameInput" value="${V.esc(current().name)}" maxlength="150"><button class="btn primary spaced" data-action="save-name">저장</button>`),
   'save-name':async()=>{if(timingEditor)await saveText();const t=await api(`/tracks/${selected}`,{method:'PATCH',body:JSON.stringify({name:$('renameInput').value.trim()})});Object.assign(current(),t);$('dialog').close();render();chooseTrack(current(),getMode(),true);},
-  legacy:async()=>{const items=await api('/legacy');openDialog(`<h2>기존 Studio 보관함</h2><p class="hint">선택한 원본과 가사를 웹 작업실로 복사합니다. 기존 프로젝트는 변경하지 않습니다.</p>${items.some(t=>!t.imported)?'<div class="legacy-head"><label class="row"><input type="checkbox" id="legacyAll"> 전체 선택</label><span id="legacyCount" class="hint" aria-live="polite">0개 선택</span></div>':''}<div class="legacy-items">${items.map(t=>`<label class="legacy-item"><input type="checkbox" data-legacy="${V.esc(t.key)}" ${t.imported?'disabled':''}><span>${V.esc(t.name)}<small><br>${V.esc(t.project)} ${t.imported?'· 이미 불러옴':''}</small></span></label>`).join('')||'<p class="hint">불러올 기존 음원이 없습니다.</p>'}</div><button class="btn primary" data-action="import-legacy" disabled>선택 음원 가져오기</button>`);},
+  legacy:async()=>{const items=await api('/legacy');openDialog(`<h2>기존 Studio 보관함</h2>${items.some(t=>!t.imported)?'<div class="legacy-head"><label class="row"><input type="checkbox" id="legacyAll"> 전체 선택</label><span id="legacyCount" class="hint" aria-live="polite">0개 선택</span></div>':''}<div class="legacy-items">${items.map(t=>`<label class="legacy-item"><input type="checkbox" data-legacy="${V.esc(t.key)}" ${t.imported?'disabled':''}><span>${V.esc(t.name)}<small><br>${V.esc(t.project)} ${t.imported?'· 이미 불러옴':''}</small></span></label>`).join('')||'<p class="hint">불러올 기존 음원이 없습니다.</p>'}</div><button class="btn primary" data-action="import-legacy" disabled>선택 음원 가져오기</button>`);},
   'import-legacy':async()=>{const keys=[...document.querySelectorAll('[data-legacy]:checked')].map(i=>i.dataset.legacy);if(!keys.length)throw new Error('가져올 음원을 선택해 주세요.');notify('기존 음원을 복사하고 있습니다.');await api('/legacy/import',{method:'POST',body:JSON.stringify({keys})});$('dialog').close();await refresh(true);},
   batch:async()=>{const ids=[...document.querySelectorAll('[data-select-track]:checked')].map(i=>i.dataset.selectTrack);if(!ids.length)throw new Error('자동 완성할 음원을 선택해 주세요.');let n=0;for(const id of ids){await job('master',{settings:{...V.defaults,...state.tracks[id].suggested}},id);n++;}batchSel.clear();document.querySelectorAll('[data-select-track]:checked').forEach(c=>c.checked=false);if($('selectAll'))$('selectAll').checked=false;drawBatch();notify(`${n}곡을 자동 완성 대기열에 추가했습니다.`);},
   'ai-open':()=>openAiDialog(),
@@ -549,7 +556,8 @@ const actions={
 // 화면은 고정, 기능 칸만 스크롤: 다시 그려도(작업 진행 갱신 등) 칸마다 스크롤 위치를 그대로 둔다
 const scrollMemo={};
 const scrollers=()=>[...document.querySelectorAll('#main, #main [data-pane], #main > .studio-grid > *, #main .dash-table-wrap, #main .timing-card')];
-const scrollKey=el=>[view,step,videoKind,selected,el.id||el.dataset.pane||el.className||'c'+[...el.parentElement.children].indexOf(el)].join('|');
+let scrollCtx='';   // 지금 화면에 그려져 있는 화면·단계·곡(다시 그리기 전에 바뀐 값이 아니라)
+const scrollKey=el=>[scrollCtx,el.id||el.dataset.pane||el.className||'c'+[...el.parentElement.children].indexOf(el)].join('|');
 function holdScroll(){for(const el of scrollers())if(el.getClientRects().length)scrollMemo[scrollKey(el)]=el.scrollTop;}
 function restoreScroll(){for(const el of scrollers()){const v=scrollMemo[scrollKey(el)];if(v&&el.scrollTop!==v)el.scrollTop=v;}}
 // 화면 맨 위로: 문서가 아니라 지금 보이는 기능 칸들을
@@ -572,6 +580,7 @@ function openPane(b){
   subPage[group]=key;applyPanes();drawCharts();drawVideoPreview();
   const pane=document.querySelector(`[data-pane="${group}:${key}"]`);if(!pane||from===to)return;
   const scroller=pane.closest('.studio-grid > *')||pane;scroller.scrollTop=0;
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
   pane.classList.remove('pane-up','pane-down');void pane.offsetWidth;pane.classList.add(to>from?'pane-down':'pane-up');
   pane.addEventListener('animationend',()=>pane.classList.remove('pane-up','pane-down'),{once:true});
 }
@@ -592,7 +601,7 @@ document.addEventListener('click',async e=>{
     else if(b.dataset.fileTrack){selected=b.dataset.fileTrack;localStorage.setItem('suno-track',selected);await chooseTrack(current());subPage.files='track';render();scrollTopAll();}
     else if(b.dataset.make)await makeFile(b.dataset.make,!!b.dataset.force);
     else if(b.dataset.cellMake){if(selected!==b.dataset.cellTrack){selected=b.dataset.cellTrack;localStorage.setItem('suno-track',selected);await chooseTrack(current());render();}await makeFile(b.dataset.cellMake);}
-    else if(b.dataset.reviewI2mv){$('dialog').close();view='studio';step='video';videoKind='i2mv';render();scrollTopAll();notify('AI 컷을 검토한 뒤 파일 제작에서 다시 만들어 주세요.');}
+    else if(b.dataset.reviewI2mv){$('dialog').close();view='studio';step='video';videoKind='i2mv';subPage.video='screen';render();scrollTopAll();notify('AI 컷을 검토한 뒤 파일 제작에서 다시 만들어 주세요.');}
     else if(b.dataset.track){if(view==='files'&&b.closest('main')){view='studio';step=V.lastStep(state.tracks[b.dataset.track]);selected=null;}await selectTrack(b.dataset.track,view==='home'&&!!b.closest('.dash-table'));}
     else if(b.dataset.step){if(view!=='studio'){view='studio';render();}await goStep(b.dataset.step,!!b.dataset.advance);}
     else if(b.dataset.aiGroup){const f=aiForm();f.style=P.firstStyle(aiStatus,b.dataset.aiGroup)||f.style;refreshAiDialog();}
@@ -628,7 +637,7 @@ document.addEventListener('click',async e=>{
 });
 // 기존 Studio 가져오기 창: 전체 선택과 고른 개수
 document.addEventListener('change',e=>{if(e.target.id!=='legacyAll'&&!e.target.dataset.legacy)return;const boxes=[...document.querySelectorAll('[data-legacy]:not(:disabled)')];if(e.target.id==='legacyAll')boxes.forEach(c=>c.checked=e.target.checked);const n=boxes.filter(c=>c.checked).length;if($('legacyAll')){$('legacyAll').checked=n>0&&n===boxes.length;$('legacyAll').indeterminate=n>0&&n<boxes.length;}if($('legacyCount'))$('legacyCount').textContent=`${n}개 선택`;const b=document.querySelector('[data-action="import-legacy"]');if(b){b.disabled=!n;b.textContent=n?`선택 음원 ${n}곡 가져오기`:'선택 음원 가져오기';}});
-document.addEventListener('input',e=>{if(['playlistLoops','playlistFade'].includes(e.target.id))drawPicked();
+document.addEventListener('input',e=>{if(['playlistName','playlistLoops','playlistFade'].includes(e.target.id))drawPicked();
   if(bitwizeTrackId&&e.target.hasAttribute?.('data-bitwize-style')){(bitwizeForms[bitwizeTrackId]||(bitwizeForms[bitwizeTrackId]={})).style=e.target.value;actions['bitwize-pick']({dataset:{id:bitwizeTrackId}});return;}
   // 장르를 바꾸면 입력한 목표 음량을 버리고 새 장르의 기본값을 쓴다
   if(bitwizeTrackId&&e.target.hasAttribute?.('data-bitwize-genre')){clearTimeout(bitwizePickTimer);bitwizePickSeq++;const f=bitwizeForms[bitwizeTrackId]||(bitwizeForms[bitwizeTrackId]={});f.genre=e.target.value;delete f.target;refreshBitwizeDialog();return;}
@@ -734,12 +743,12 @@ function showDesignRefs(){
   const castUrl=c=>`/api/characters/${c.id}/image?v=${encodeURIComponent(c.created||'')}`;
   let body='';
   if(kind==='base'){const url=d.base?`/api/tracks/${t.id}/ai-design/${target}/base?v=${encodeURIComponent(d.base)}`:'';
-    body=`<p class="hint">배경과 구도의 바탕이 되는 그림입니다(1장). 그리면 이 그림의 구도·배치를 유지하며 장면 설명에 맞게 고칩니다.</p><div class="mv-ref-current">${url?`<img src="${url}" alt="베이스"><div><b>지금 베이스</b><button class="text-link quiet-link" data-ref-clear-base>해제</button></div>`:'<small>지금 베이스 없음</small>'}</div>`;}
+    body=`<div class="mv-ref-current">${url?`<img src="${url}" alt="베이스"><div><b>지금 베이스</b><button class="text-link quiet-link" data-ref-clear-base>해제</button></div>`:'<small>지금 베이스 없음</small>'}</div>`;}
   else{const lib=Object.values(state.characters||{}).filter(c=>(c.kind||'person')===kind),word=REF_WORD[kind];
     body=`<p class="hint">${kind==='person'?'이 그림에 나오는 사람입니다. 얼굴·머리·옷을 맞추고, 자세·각도·구도는 장면대로 그립니다. 정면·측면·뒷모습 설정표나 또렷한 사진이 좋습니다.':'이 그림에 나오는 소품입니다. 모양·색·재질을 맞추고, 놓이는 위치와 빛은 장면대로 그립니다. 배경이 단순한 사진이 좋습니다.'} i2MV에서 등록한 ${word}도 함께 보입니다.</p>
     <div class="row mv-cast-add"><input type="text" data-ref-name maxlength="40" value="${V.esc(designRefName)}" placeholder="${word} 이름 (예: ${kind==='person'?'제나':'빨간 우산'})"></div>
     <h4>등록한 ${word} · 눌러서 이 그림에 넣기/빼기 (최대 4개)</h4><div class="mv-ref-grid">${lib.length?lib.map(c=>`<button class="mv-ref-pick ${d.characters.includes(c.id)?'on':''}" data-ref-toggle="${c.id}" aria-pressed="${d.characters.includes(c.id)}"><img src="${castUrl(c)}" alt=""><span>${V.esc(c.name)}</span></button>`).join(''):`<small>아직 등록한 ${word}이 없습니다. 이름을 적고 새 이미지를 올려 등록하세요.</small>`}</div>`;}
-  box.innerHTML=`<button class="mv-lb-close" data-ref-close aria-label="닫기">×</button><h2>${V.esc(label)} · 참고 이미지</h2><div class="mv-ref-tabs" role="group" aria-label="참고 이미지 종류">${tab('base')}${tab('prop')}${tab('person')}</div>${body}<input type="file" data-ref-file accept="image/png,image/jpeg,image/webp" hidden><div class="mv-ref-drop" data-ref-drop-zone><b>＋ ${REF_WORD[kind]} 이미지 등록</b><span>여기에 끌어다 놓기 · Ctrl+V 붙여넣기 · <button class="text-link" data-ref-upload="${kind}">파일 불러오기</button></span>${kind==='base'?'':'<small>이름을 먼저 적어 주세요</small>'}</div><p class="hint spaced">참고 이미지를 바꾼 뒤 그리면 반영됩니다. 곡 전체의 화풍 참고는 화풍(색감·질감·빛)만 따릅니다.</p>`;
+  box.innerHTML=`<button class="mv-lb-close" data-ref-close aria-label="닫기">×</button><h2>${V.esc(label)} · 참고 이미지</h2><div class="mv-ref-tabs" role="group" aria-label="참고 이미지 종류">${tab('base')}${tab('prop')}${tab('person')}</div>${body}<input type="file" data-ref-file accept="image/png,image/jpeg,image/webp" hidden><div class="mv-ref-drop" data-ref-drop-zone><b>＋ ${REF_WORD[kind]} 이미지 등록</b><span>여기에 끌어다 놓기 · Ctrl+V 붙여넣기 · <button class="text-link" data-ref-upload="${kind}">파일 불러오기</button></span>${kind==='base'?'':'<small>이름을 먼저 적어 주세요</small>'}</div>`;
   if(!box.open)box.showModal();
   if(!box.contains(document.activeElement))box.focus({preventScroll:true});
 }
