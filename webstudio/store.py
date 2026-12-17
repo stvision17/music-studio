@@ -76,6 +76,13 @@ def recover():
             if job['kind'] == 'analyze' and job['track_id'] in STATE['tracks']:
                 STATE['tracks'][job['track_id']]['status'] = 'error'
     for item in STATE['tracks'].values():
+        # 가로·세로가 한 칸이던 시절의 가로 리릭은 가로형 칸으로 옮긴다(영상·지문 포함, 한 번만)
+        profiles=item.get('video_profiles') or {}
+        if (profiles.get('lyric') or {}).get('aspect')=='16:9' and 'lyric_wide' not in profiles:
+            profiles['lyric_wide']=profiles.pop('lyric')
+            for key in ('video_', 'video_signature_', 'video_preview_', 'video_preview_signature_'):
+                if key+'lyric' in item:
+                    item[key+'lyric_wide']=item.pop(key+'lyric')
         for cut in (item.get('i2mv_plan') or {}).get('cuts', []):
             if cut.get('status') == 'generating':
                 cut.update(status='review' if cut.get('current') else 'planned',

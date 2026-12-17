@@ -10,4 +10,7 @@ export const placementDefaults={subtitle_y:19,visualizer_y:92,visualizer_width:7
 export function layoutOf(aspect,variant='default'){return (variant&&variant!=='default'&&lyricLayouts[aspect+'-'+variant])||lyricLayouts[aspect]||lyricLayouts['16:9'];}
 export function placement(aspect,variant='default'){const spec=layoutOf(aspect,variant);return {lyric_y:spec.lyric_y,title_y:spec.title_y,neighbors:spec.neighbors,cover_scale:100,cover_x:null,cover_y:null,...Object.fromEntries(Object.entries(placementDefaults).map(([k,v])=>[k,spec[k]??v]))};}
 export function lyricPreset(aspect,variant='default'){const spec=layoutOf(aspect,variant),extra=Object.fromEntries(Object.keys(placementDefaults).filter(k=>spec[k]!=null).map(k=>[k,spec[k]]));return {...extra,layout_version:2,lyric_auto_layout:true,lyric_y:spec.lyric_y,font:'hoonsGotic',font_size:pt(48),lines:1,blur:10,darkness:.05,bold:false,outline:px(1),shadow:px(2),neighbors:spec.neighbors,title_y:spec.title_y,cover_scale:100,cover_x:null,cover_y:null,lyric_highlight:aspect==='16:9'};}
-export function adaptProfile(p,kind){if(kind==='lyric'){const spec=layoutOf(p.aspect,p.lyric_layout);p.lyric_y=p.lyric_auto_layout?spec.lyric_y:Math.max(spec.captions[1]+3,Math.min(spec.captions[3]-3,p.lyric_y));}return p;}
+// 리릭 엔진 세 칸(서버 video_profiles.LYRIC_KINDS · ASPECTS와 같다): 비율은 칸이 정한다
+export const ASPECTS={lyric:'9:16',lyric_wide:'16:9',lyric_short:'9:16'};
+export const isLyric=kind=>kind in ASPECTS;
+export function adaptProfile(p,kind){if(isLyric(kind)){p.aspect=ASPECTS[kind];if(p.aspect==='16:9')p.lyric_layout='default';const spec=layoutOf(p.aspect,p.lyric_layout);p.lyric_y=p.lyric_auto_layout?spec.lyric_y:Math.max(spec.captions[1]+3,Math.min(spec.captions[3]-3,p.lyric_y));}return p;}

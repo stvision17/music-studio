@@ -4,7 +4,7 @@ import hashlib
 import sys
 import threading
 from . import store
-from .video_profiles import profile, provenance
+from .video_profiles import profile, provenance, LYRIC_KINDS
 from .lyric_layout import LAYOUT_VERSION
 from studio import media
 
@@ -33,7 +33,7 @@ def snapshot_item(track, kind, override=None):
 
 def process(job_id, track, kind, options, work, cancel):
     from .jobs import progress, add_output
-    profile_kind = options.get('profile','shorts')
+    profile_kind = options.get('profile','lyric')
     preview = kind == 'video_preview'
     draft = kind == 'i2mv_draft'   # i2MV 돌려보기: 곡 전체를 720p로 빠르게. 최종 파일·이력과 별개
     if draft:
@@ -78,7 +78,7 @@ def process(job_id, track, kind, options, work, cancel):
         raise media.Cancelled()
     report = json.loads(output.with_suffix('.report.json').read_text(encoding='utf-8'))
     report.update(profile=profile_kind,settings=items[0]['profile'],tracks=[i['id'] for i in items],name=payload['name'])
-    if profile_kind == 'lyric':
+    if profile_kind in LYRIC_KINDS:
         report['layout'] = LAYOUT_VERSION
     # Publication is the terminal commit: a cancellation that arrives later must
     # not turn a downloadable completed output into a cancelled job.

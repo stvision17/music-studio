@@ -1,5 +1,5 @@
-import {esc} from './views.js?v=123';
-import {playAudio} from './player.js?v=123';
+import {esc} from './views.js?v=129';
+import {playAudio} from './player.js?v=129';
 
 const stamp = '\\d{1,3}:\\d{2}:\\d{2}[,.]\\d{1,3}';
 const timingLine = new RegExp(`^\\s*(${stamp})\\s*(?:-->|,)\\s*(${stamp})\\s*$`);

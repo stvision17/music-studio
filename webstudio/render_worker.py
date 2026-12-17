@@ -14,7 +14,7 @@ from studio.subtitles import parse, validate, write_srt
 from studio.workflow import subtitle_signature, video_signature
 from studio.video import render
 from studio.production import export_playlist
-from .video_profiles import VideoProfile,canvas
+from .video_profiles import VideoProfile,canvas,LYRIC_KINDS
 from .video_composition import compose_image, render_settings
 
 
@@ -36,12 +36,12 @@ def prepare(project, item, kind, options, preview, preview_at, cancel,progress=l
     issues = validate(cues, item['duration'])
     if issues:
         raise ValueError('\n'.join(issues[:4]))
-    if kind == 'lyric' and p.captions and not cues:
+    if kind in LYRIC_KINDS and p.captions and not cues:
         raise ValueError('리릭 비디오는 가사 타이밍(SRT)을 저장한 뒤 제작해 주세요.')
-    start = min(p.clip_start, item['duration']) if kind == 'shorts' else 0
-    length = min(p.clip_duration, item['duration']-start) if kind == 'shorts' else item['duration']
+    start = min(p.clip_start, item['duration']) if kind == 'lyric_short' else 0
+    length = min(p.clip_duration, item['duration']-start) if kind == 'lyric_short' else item['duration']
     if length < .1:
-        raise ValueError('쇼츠 시작 위치가 음원 끝보다 앞이어야 합니다.')
+        raise ValueError('하이라이트 시작 위치가 음원 끝보다 앞이어야 합니다.')
     audio = folder/'audio.wav'
     if start or length < item['duration']:
         # 곡 중간을 자를 때 '툭' 끊기지 않도록 시작 0.25초, 끝 1.5초 페이드를 넣는다.

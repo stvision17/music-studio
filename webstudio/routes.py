@@ -4,7 +4,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from . import store, jobs, catalog, flow
 from .image_tools import thumbnail
-from .video_profiles import VideoProfile, profile, provenance, canvas, KINDS, FONT_NAMES
+from .video_profiles import VideoProfile, profile, provenance, canvas, KINDS, LYRIC_KINDS, FONT_NAMES
 from .video_jobs import snapshot_item
 
 router=APIRouter()
@@ -42,7 +42,7 @@ def completed_inventory():
 
 
 @router.put('/api/tracks/{track_id}/video-profiles/{kind}')
-def save_profile(track_id:str,kind:Literal['shorts','playlist','lyric','i2mv'],value:VideoProfile):
+def save_profile(track_id:str,kind:Literal['lyric','lyric_wide','lyric_short','i2mv'],value:VideoProfile):
     store.track(track_id)
     value=profile({'video_profiles':{kind:value.model_dump()}},kind)
     with store.LOCK:
@@ -52,7 +52,7 @@ def save_profile(track_id:str,kind:Literal['shorts','playlist','lyric','i2mv'],v
     return {'profile':value.model_dump(),'signature':provenance(store.track(track_id),kind)}
 
 
-# 형식(쇼츠·플레이리스트·리릭·i2MV)마다 따로 두는 기본값. 곡마다 다른 값(제목·부제 글자, 쇼츠 구간)은 넣지 않는다.
+# 형식(세로형·가로형·하이라이트·i2MV)마다 따로 두는 기본값. 곡마다 다른 값(제목·부제 글자, 하이라이트 구간)은 넣지 않는다.
 DEFAULT_SKIP=('title','subtitle','clip_start','clip_duration')
 
 
@@ -62,13 +62,13 @@ LYRIC_ONLY=('lyric_layout','lyric_auto_layout','cover_x','cover_y','cover_scale'
 
 # platform: common(예전 형식별 기본값, video_defaults) 또는 플랫폼별 칸(video_presets[플랫폼][형식])
 @router.put('/api/video-defaults/{kind}')
-def save_video_defaults(kind:Literal['shorts','playlist','lyric','i2mv'],value:VideoProfile,
+def save_video_defaults(kind:Literal['lyric','lyric_wide','lyric_short','i2mv'],value:VideoProfile,
                         platform:Literal['common','youtube','instagram','tiktok']='common'):
     data={k:v for k,v in value.model_dump().items() if k not in DEFAULT_SKIP}
-    if platform!='common' and kind!='lyric':
+    if platform!='common' and kind not in LYRIC_KINDS:
         data={k:v for k,v in data.items() if k not in LYRIC_ONLY}
     # 부제목이 있는 리릭 화면은 제목·부제 배치가 달라 따로 둔다
-    slot='lyric_subtitle' if kind=='lyric' and value.subtitle.strip() else kind
+    slot=kind+'_subtitle' if kind in LYRIC_KINDS and value.subtitle.strip() else kind
     with store.LOCK:
         if platform=='common':
             store.STATE.setdefault('video_defaults',{})[slot]=data
@@ -79,7 +79,7 @@ def save_video_defaults(kind:Literal['shorts','playlist','lyric','i2mv'],value:V
 
 
 class VideoRequest(BaseModel):
-    profile:Literal['shorts','playlist','lyric','i2mv']='shorts'
+    profile:Literal['lyric','lyric_wide','lyric_short','i2mv']='lyric'
     preview:bool=False
     preview_at:float=Field(0,ge=0,le=899)
 
@@ -97,6 +97,7 @@ class PlaylistRequest(BaseModel):
     loops:int=Field(1,ge=1,le=100)
     fade_seconds:float=Field(1,ge=0,le=10)
     name:str=Field('내맘플리',min_length=1,max_length=100)
+    kind:Literal['lyric_wide','lyric']='lyric_wide'   # 가로형끼리 또는 세로형끼리 이어 붙인다
 
 
 @router.post('/api/playlists/render')
@@ -110,18 +111,18 @@ def render_playlist(request:PlaylistRequest):
         if flow.stage_of(t) < flow.STEPS.index('export'):
             raise ValueError(f'‘{t["name"]}’은(는) 아직 영상 설정을 완료하지 않았습니다. 영상 설정까지 마친 곡만 넣어 주세요.')
     # 곡마다 저장한 플레이리스트 설정의 해상도가 같아야 합친다(비율·크기가 섞이면 화면이 깨진다).
-    sizes=[(t['name'],canvas(profile(t,'playlist'))) for t in tracks]  # 이름이 같은 곡도 있으므로 목록으로 비교
+    sizes=[(t['name'],canvas(profile(t,request.kind))) for t in tracks]  # 이름이 같은 곡도 있으므로 목록으로 비교
     if len({size for _,size in sizes})>1:
         listed=', '.join(f'{name} {w}×{h}' for name,(w,h) in sizes)
-        raise ValueError('해상도가 서로 다른 곡은 합칠 수 없습니다. 영상 설정 · 플레이리스트에서 해상도를 맞춰 주세요. ('+listed+')')
+        raise ValueError('해상도가 서로 다른 곡은 합칠 수 없습니다. 영상 설정에서 해상도를 맞춰 주세요. ('+listed+')')
     if sum(t.get('analysis',{}).get('duration',0) for t in tracks)*request.loops>12*3600:
         raise ValueError('한 파일은 최대 12시간까지 제작할 수 있습니다.')
-    items=[snapshot_item(t,'playlist') for t in tracks]
+    items=[snapshot_item(t,request.kind) for t in tracks]
     with store.LOCK:
         store.STATE['playlist_draft']=request.model_dump()
         store.save()
     return jobs.submit(tracks[0]['id'],'playlist_video',
-                       {**request.model_dump(),'profile':'playlist','video_items':items})
+                       {**request.model_dump(),'profile':request.kind,'video_items':items})
 
 
 @router.get('/api/video-fonts')

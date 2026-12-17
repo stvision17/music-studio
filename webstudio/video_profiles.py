@@ -10,7 +10,10 @@ from .lyric_layout import lyric_preset, layout, LAYOUT_VERSION
 REELS_VERSION = 'reels-safe-v2'
 from .video_units import pt_pct, px_pct, to_pct, to_legacy
 
-KINDS = ('shorts', 'playlist', 'lyric', 'i2mv')
+# 리릭 엔진 세 칸: 세로형(곡 전체) · 가로형(곡 전체) · 세로 하이라이트(쇼츠 구간). 비율은 칸이 정한다
+LYRIC_KINDS = ('lyric', 'lyric_wide', 'lyric_short')
+ASPECTS = {'lyric': '9:16', 'lyric_wide': '16:9', 'lyric_short': '9:16'}
+KINDS = LYRIC_KINDS + ('i2mv',)
 FONT_NAMES = ['맑은 고딕', 'Arial', 'Georgia', 'Segoe UI', '바탕', '궁서']
 font_file=Path(__file__).parent/'static'/'fonts.json'
 if font_file.exists():
@@ -108,28 +111,35 @@ class VideoProfile(BaseModel):
 
 
 def defaults(kind):
-    # 쇼츠 기본은 곡 전체(최대 180초 = YouTube Shorts 최대 길이). 렌더 시 곡 길이로 잘린다.
+    # 하이라이트(lyric_short) 기본 길이 30초. 비율은 칸마다 정해져 있다(ASPECTS)
     # 기본 화면 9:16, 앨범 커버 1:1 (모든 형식)
-    result = VideoProfile(aspect='9:16', cover_ratio='1:1',
-                        font_size=pt_pct(44 if kind == 'shorts' else 36),
-                        clip_duration=180 if kind == 'shorts' else 60,
-                        cover_scale=100 if kind == 'lyric' else 80).model_dump()
-    if kind == 'lyric':
+    result = VideoProfile(aspect=ASPECTS.get(kind, '9:16'), cover_ratio='1:1', font_size=pt_pct(36),
+                        clip_duration=30 if kind == 'lyric_short' else 60,
+                        cover_scale=100 if kind in LYRIC_KINDS else 80).model_dump()
+    if kind in LYRIC_KINDS:
         result.update(lyric_preset(result['aspect']))
     return result
 
 
 def platform_default(kind):
-    """곡에 저장된 설정이 없을 때 쓰는 값: Instagram 기본값 칸(없으면 빈 값 → 내장 기본값)."""
+    """곡에 저장된 설정이 없을 때 쓰는 값: Instagram 기본값 칸(가로형은 YouTube 칸). 없으면 빈 값 → 내장 기본값."""
     from . import store
-    slot=((store.STATE.get('video_presets') or {}).get('instagram') or {}).get(kind)
+    platform='youtube' if kind == 'lyric_wide' else 'instagram'
+    slot=((store.STATE.get('video_presets') or {}).get(platform) or {}).get(kind)
     return dict(slot) if isinstance(slot, dict) and slot else {}
 
 
 def profile(track, kind):
     if kind not in KINDS:
         raise ValueError('지원하지 않는 영상 종류입니다.')
-    saved=track.get('video_profiles', {}).get(kind, {}) or platform_default(kind)
+    own=track.get('video_profiles', {})
+    saved=own.get(kind, {}) or platform_default(kind)
+    if not saved and kind == 'lyric_short':      # 하이라이트는 저장 전까지 같은 곡의 세로형 설정을 따른다
+        saved={**(own.get('lyric') or platform_default('lyric')), 'clip_start': 0, 'clip_duration': 30}
+    elif not saved and kind == 'lyric_wide':     # 가로형은 배치가 달라 제목·부제 글자만 가져온다
+        saved={k: v for k, v in (own.get('lyric') or {}).items() if k in ('title', 'subtitle')}
+        if saved:
+            saved['visualizer_fill']=60     # 새 곡과 같은 막대 굵기(예전 가는 막대로 돌아가지 않게)
     legacy=track.get('legacy_video_settings',{}).get(kind,{})
     preserved={new:legacy[old] for old,new in {'visualizer_width':'visualizer_width',
                'visualizer_shadow_size':'visualizer_shadow','visualizer_shadow_color':'visualizer_shadow_color',
@@ -144,7 +154,10 @@ def profile(track, kind):
         saved['visualizer_fill'] = None
     preserved={k:v for k,v in to_pct(preserved).items() if k!='size_unit'}
     values={**defaults(kind), **preserved, **saved}
-    if kind == 'lyric':
+    if kind in LYRIC_KINDS:
+        values['aspect']=ASPECTS[kind]
+        if values['aspect']=='16:9':
+            values['lyric_layout']='default'    # 릴스 배치는 세로 화면 전용
         variant=values.get('lyric_layout','default')
         if saved.get('layout_version') != 2:
             values.update(lyric_preset(values['aspect'], variant))
@@ -203,7 +216,7 @@ def provenance(track, kind, settings=None):
         values['motion_version']=MOTION_VERSION
         values['i2mv']=track.get('i2mv',{})
         values['i2mv_assets']=track.get('i2mv_assets',{})
-    if kind == 'lyric':
+    if kind in LYRIC_KINDS:
         values['layout'] = LAYOUT_VERSION
         if settings.get('lyric_layout', 'default') != 'default':
             values['layout_variant'] = REELS_VERSION   # 릴스 배치를 다듬으면 릴스 영상만 다시 만든다

@@ -61,11 +61,10 @@ def test_highlight_short_song_uses_everything(client):
     assert client.get('/api/tracks/t1/highlight?length=5').status_code == 422
 
 
-def test_shorts_default_is_whole_song_up_to_three_minutes():
-    assert defaults('shorts')['clip_duration'] == 180
-    assert defaults('lyric')['clip_duration'] == 60
-    saved = {'id': 'x', 'name': 'x', 'video_profiles': {'shorts': {'clip_duration': 45}}}
-    assert profile(saved, 'shorts').clip_duration == 45  # 저장한 값은 그대로
+def test_highlight_default_is_thirty_seconds():
+    assert defaults('lyric_short')['clip_duration'] == 30
+    saved = {'id': 'x', 'name': 'x', 'video_profiles': {'lyric_short': {'clip_duration': 45}}}
+    assert profile(saved, 'lyric_short').clip_duration == 45  # 저장한 값은 그대로
 
 
 def test_thumbnail_is_1280x720_and_recorded(client):
@@ -112,7 +111,7 @@ def test_font_lookup_falls_back_to_malgun():
 
 def test_file_status_tracks_thumbnail_changes_and_imported_videos(client):
     """파일 제작 화면: 만든 뒤 재료가 바뀌었는지(썸네일), PC 버전에서 가져온 영상인지 알려 준다."""
-    add_track(video_shorts='tracks/t1/renders/legacy-shorts/a.mp4', video_lyric='tracks/t1/renders/lyric-1/b.mp4',
+    add_track(video_lyric_wide='tracks/t1/renders/legacy-shorts/a.mp4', video_lyric='tracks/t1/renders/lyric-1/b.mp4',
               stage=4, master='tracks/t1/master.wav')
     cover = store.DATA/'tracks/t1/cover.jpg'
     cover.parent.mkdir(parents=True, exist_ok=True)
@@ -125,4 +124,4 @@ def test_file_status_tracks_thumbnail_changes_and_imported_videos(client):
     store.STATE['tracks']['t1']['name'] = '여름의 노래'
     assert status()['thumbnail_current'] is False                      # 제목이 바뀜 → 다시 만들기 권장
     video = status()['video_status']
-    assert video['shorts']['imported'] is True and video['lyric']['imported'] is False
+    assert video['lyric_wide']['imported'] is True and video['lyric']['imported'] is False

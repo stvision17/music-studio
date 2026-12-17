@@ -13,14 +13,15 @@ from webstudio.video_units import pt_pct, px_pct
 
 @pytest.mark.parametrize('aspect,y,mode',[('16:9',50,'stack'),('9:16',75,'current')])
 def test_old_layout_migrates_once_and_preserves_visualizer(aspect,y,mode):
-    track={'video_profiles':{'lyric':{'aspect':aspect,'font_size':36,'lyric_y':50,'cover_scale':100,
+    kind='lyric_wide' if aspect=='16:9' else 'lyric'     # 가로는 가로형 칸
+    track={'video_profiles':{kind:{'aspect':aspect,'font_size':36,'lyric_y':50,'cover_scale':100,
                                      'visualizer':'wave','visualizer_color':'#12ABEF'}},
-           'legacy_video_settings':{'lyric':{'visualizer_width':44,'visualizer_shadow_size':7,'visualizer_shadow_color':'#334455'}}}
-    p=profile(track,'lyric')
+           'legacy_video_settings':{kind:{'visualizer_width':44,'visualizer_shadow_size':7,'visualizer_shadow_color':'#334455'}}}
+    p=profile(track,kind)
     assert (p.font_size,p.lyric_y,p.neighbors)==(pt_pct(48),y,mode)          # 크기는 화면 %로 읽는다
     assert (p.visualizer,p.visualizer_color,p.visualizer_width,p.visualizer_shadow)==('wave','#12ABEF',44,px_pct(7))
-    track['video_profiles']['lyric']={**p.model_dump(),'font_size':6,'lyric_auto_layout':False,'lyric_y':50}
-    saved=profile(track,'lyric')
+    track['video_profiles'][kind]={**p.model_dump(),'font_size':6,'lyric_auto_layout':False,'lyric_y':50}
+    saved=profile(track,kind)
     assert saved.font_size==6
     assert saved.lyric_y==(68 if aspect=='9:16' else 50)
     assert from_legacy({'settings':{'visualizer_width':44,'visualizer_shadow_size':7}},'playlist')['visualizer_width']==44
@@ -86,7 +87,7 @@ def test_lyric_highlight_defaults_to_complement_at_half_opacity():
     assert provenance(track,'lyric',now|{'lyric_highlight_opacity':70})!=provenance(track,'lyric',old)
 
 
-@pytest.mark.parametrize('kind',['shorts','playlist','lyric','i2mv'])
+@pytest.mark.parametrize('kind',['lyric','lyric_wide','lyric_short','i2mv'])
 def test_new_text_fields_keep_old_fingerprints(kind):
     # 제목·부제목·가사 공통 설정과 막대 높이: 기본값(비워 둔 칸)이면 예전 영상 지문이 그대로
     from webstudio.video_profiles import profile, provenance, NEW_DEFAULTS

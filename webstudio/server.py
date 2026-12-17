@@ -507,8 +507,8 @@ def media_file(track_id: str, kind: str, download: bool = False, output: str = '
     else:
         allowed=('source','preview','master','mp3','image','video','residual','report_file','cleaned','thumbnail','ai_reference',
                  'album_cover','shorts_image','playlist_image','lyric_background',
-                 'video_shorts','video_playlist','video_lyric','video_i2mv','video_preview_i2mv','i2mv_draft',
-                 'video_preview_shorts','video_preview_playlist','video_preview_lyric')
+                 'video_shorts','video_playlist','video_lyric','video_lyric_wide','video_lyric_short','video_i2mv','video_preview_i2mv','i2mv_draft',
+                 'video_preview_shorts','video_preview_playlist','video_preview_lyric','video_preview_lyric_wide','video_preview_lyric_short')
         if kind not in allowed or not track.get(kind):
             raise HTTPException(404, '파일이 아직 없습니다.')
         file = store.path(track.get('audition_source', track[kind]) if kind == 'source' else track[kind])

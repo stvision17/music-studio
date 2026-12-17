@@ -279,21 +279,21 @@ def test_cleanup_keeps_master_and_video_status_current(client):
     make_track()
     t = store.STATE['tracks']['t1']
     t['master_signature'] = signature(t['settings'], t.get('reference_file'), t)
-    for kind in ('shorts', 'playlist'):
+    for kind in ('lyric', 'lyric_wide'):
         t['video_signature_'+kind] = provenance(t, kind)
         t['video_preview_signature_'+kind] = provenance(t, kind)
     store.save()
     before = client.get('/api/workspace').json()['tracks']['t1']
     assert before['settings_signature'] == before['master_signature']
-    assert before['video_status']['shorts']['current'] and before['video_status']['shorts']['preview_current']
+    assert before['video_status']['lyric']['current'] and before['video_status']['lyric']['preview_current']
     apply(client, [1, 2, 3, 4])
     after = client.get('/api/workspace').json()['tracks']['t1']
     assert after['settings_signature'] == after['master_signature'] == before['master_signature']
     for kind in KINDS:
         for key in ('current', 'imported'):
             assert after['video_status'][kind][key] == before['video_status'][kind][key], (kind, key)
-    # 미리보기 파일과 지문은 brief대로 비우므로, 확정된 종류의 preview_current만 False가 된다.
-    assert after['video_status']['shorts']['preview_current'] is False
+    # 미리보기 파일과 지문은 brief대로 비운다(예전 쇼츠 미리보기)
+    assert store.STATE['tracks']['t1'].get('video_preview_signature_shorts') is None
 
 
 def test_only_job_id_folders_are_work_folders(client):

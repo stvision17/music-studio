@@ -60,17 +60,21 @@ def test_server_blocks_out_of_order_jobs(client):
         jobs.submit('t', 'video_export')
     with pytest.raises(ValueError, match='가사·자막'):
         jobs.submit('t', 'video_preview')
-    preview = client.post('/api/tracks/t/render', json={'profile': 'shorts', 'preview': True})
+    preview = client.post('/api/tracks/t/render', json={'profile': 'lyric_short', 'preview': True})
     assert preview.status_code == 400
     playlist = client.post('/api/playlists/render', json={'tracks': ['t']})
     assert playlist.status_code == 400 and '영상 설정' in playlist.json()['detail']
 
 
 def test_playlist_blocks_mixed_resolutions(client):
-    add('a', stage=4, master='tracks/a/m.wav', video_profiles={'playlist': {'resolution': 'fhd'}})
-    add('b', stage=4, master='tracks/b/m.wav', video_profiles={'playlist': {'resolution': 'hd'}})
+    add('a', stage=4, master='tracks/a/m.wav', video_profiles={'lyric_wide': {'resolution': 'fhd'}})
+    add('b', stage=4, master='tracks/b/m.wav', video_profiles={'lyric_wide': {'resolution': 'hd'}})
     r = client.post('/api/playlists/render', json={'tracks': ['a', 'b']})
-    assert r.status_code == 400 and '해상도' in r.json()['detail'] and '720×1280' in r.json()['detail']   # 기본 화면 9:16
+    assert r.status_code == 400 and '해상도' in r.json()['detail'] and '1280×720' in r.json()['detail']   # 가로형끼리
+    add('c', stage=4, master='tracks/c/m.wav', video_profiles={'lyric': {'resolution': 'fhd'}})
+    add('d', stage=4, master='tracks/d/m.wav', video_profiles={'lyric': {'resolution': 'hd'}})
+    r = client.post('/api/playlists/render', json={'tracks': ['c', 'd'], 'kind': 'lyric'})
+    assert r.status_code == 400 and '720×1280' in r.json()['detail']   # 세로형끼리
 
 
 def test_new_upload_starts_at_first_step(client):

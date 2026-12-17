@@ -1,7 +1,7 @@
-import {media} from './views.js?v=123';
-import {layoutOf,px} from './lyric-layout.js?v=123';
-import {drawOverlays,overlayNotes} from './screen-overlay.js?v=123';
-import {framingBox,fullImageBox} from './framing.js?v=123';
+import {media} from './views.js?v=129';
+import {layoutOf,px,isLyric} from './lyric-layout.js?v=129';
+import {drawOverlays,overlayNotes} from './screen-overlay.js?v=129';
+import {framingBox,fullImageBox} from './framing.js?v=129';
 
 // Local, still-image composition. No audio decoding, render jobs or video requests.
 const images=new Map();
@@ -113,16 +113,16 @@ export async function drawImagePreview(track,kind,p,lyricIndex=0,motion=null){
   canvas.dataset.state='loading';status.textContent='이미지를 불러오는 중…';
   const coverKey=track.album_cover?'album_cover':track.image?'image':null;
   const imageKey=track[kind+'_image']?kind+'_image':track.image?'image':null;
-  const [cover,background]=await Promise.all([kind==='i2mv'&&motion?.url?loadUrl(motion.url):load(track,kind==='lyric'?coverKey:imageKey),load(track,kind==='lyric'&&p.background==='fixed'?'lyric_background':null)]);
+  const [cover,background]=await Promise.all([kind==='i2mv'&&motion?.url?loadUrl(motion.url):load(track,isLyric(kind)?coverKey:imageKey),load(track,isLyric(kind)&&p.background==='fixed'?'lyric_background':null)]);
   await Promise.all([p.font,p.title_font,p.subtitle_font].map(font=>ensureFont(font||'Segoe UI').then(()=>document.fonts.load(`32px "${family(font||'Segoe UI')}"`)).catch(()=>{})));
   if(token!==revision||!canvas.isConnected)return;
   canvas.width=w;canvas.height=h;canvas.style.aspectRatio=`${w} / ${h}`;
   const ctx=canvas.getContext('2d'),notes=[],boxes=[];
   // 그린 요소의 자리(화면 %): 앱 화면 버튼·설명과 겹치는지 안내할 때 쓴다
   const mark=(name,x0,y0,x1,y1)=>boxes.push({name,box:[100*x0/w,100*y0/h,100*x1/w,100*y1/h]});
-  const spec=layoutOf(p.aspect,kind==='lyric'?p.lyric_layout:'default');
+  const spec=layoutOf(p.aspect,isLyric(kind)?p.lyric_layout:'default');
   ctx.fillStyle='#101413';ctx.fillRect(0,0,w,h);
-  if(kind==='lyric'){
+  if(isLyric(kind)){
     const base=p.background==='fixed'?background:cover;
     if(base){
       ctx.save();
@@ -136,7 +136,7 @@ export async function drawImagePreview(track,kind,p,lyricIndex=0,motion=null){
     const shade=portrait?ctx.createLinearGradient(0,h*.52,0,h*.72):ctx.createLinearGradient(w*.40,0,w*.60,0);shade.addColorStop(0,'transparent');shade.addColorStop(1,'rgba(0,0,0,.333)');ctx.fillStyle=shade;ctx.fillRect(0,0,w,h);
     if(cover){
       const ratio=p.cover_ratio==='original'?cover.width/cover.height:p.cover_ratio.split(':').map(Number).reduce((a,b)=>a/b);
-      const scale=clamp(p.cover_scale,35,150,100)/100,cx=p.cover_x!=null?w*clamp(p.cover_x,0,100,50)/100:w*spec.cover[0],cy=p.cover_y!=null?h*clamp(p.cover_y,0,100,50)/100:h*spec.cover[1];
+      const scale=clamp(p.cover_scale,35,150,100)/100,cx=p.cover_x!=null?w*clamp(p.cover_x,0,100,50)/100:p.captions===false?w/2:w*spec.cover[0],cy=p.cover_y!=null?h*clamp(p.cover_y,0,100,50)/100:h*spec.cover[1];
       ctx.save();ctx.shadowColor='#0009';ctx.shadowBlur=18*factor;ctx.shadowOffsetY=12*factor;
       mark('커버',...contain(ctx,cover,[cx,cy,w*spec.cover[2]*scale,h*spec.cover[3]*scale],ratio));ctx.restore();
     }else notes.push('앨범 커버 없음');
@@ -151,13 +151,13 @@ export async function drawImagePreview(track,kind,p,lyricIndex=0,motion=null){
   if(p.subtitle&&p.subtitle_show!==false)heading('subtitle',p.subtitle,clamp(p.subtitle_size,.5,15,2.96)*unit,w*(p.subtitle_x??50)/100,h*(p.subtitle_y??19)/100);
   const cues=previewLyrics(track),index=Math.round(clamp(lyricIndex,0,Math.max(0,cues.length-1)));
   if(p.captions&&cues.length){
-    const region=kind==='lyric'?spec.captions:[10,0,90,100];
+    const region=isLyric(kind)?spec.captions:[10,0,90,100];
     const left=w*region[0]/100,right=w*region[2]/100,top=h*region[1]/100,bottom=h*region[3]/100;
     // 가사 영역(리릭) 또는 화면 전체 안에서 가로 위치를 옮기고, 넘치지 않게 폭을 줄인다(영상과 같은 계산)
-    const low=kind==='lyric'?left:0,high=kind==='lyric'?right:w,pad=(clamp(p.outline,0,1,.19)+clamp(p.shadow,0,1.5,.19))*unit+factor;
-    const free=p.lyric_x!=null&&p.lyric_x!==''&&!(kind==='lyric'&&p.lyric_auto_layout);
+    const low=isLyric(kind)?left:0,high=isLyric(kind)?right:w,pad=(clamp(p.outline,0,1,.19)+clamp(p.shadow,0,1.5,.19))*unit+factor;
+    const free=p.lyric_x!=null&&p.lyric_x!==''&&!(isLyric(kind)&&p.lyric_auto_layout);
     const x=free?Math.min(high,Math.max(low,w*Number(p.lyric_x)/100)):(left+right)/2;
-    const y=h*(kind==='lyric'&&p.lyric_auto_layout?spec.lyric_y:clamp(p.lyric_y,region[1]+3,region[3]-3,79))/100;
+    const y=h*(isLyric(kind)&&p.lyric_auto_layout?spec.lyric_y:clamp(p.lyric_y,region[1]+3,region[3]-3,79))/100;
     let width=right-left-2*pad;if(free)width=Math.max(1,Math.min(width,2*Math.min(x-low,high-x)-2*pad));
     let size=clamp(p.font_size,1,15,4.44)*unit;const maxLines=Math.round(clamp(p.lines,1,3,2));
     const wrapped=Math.max(...cues.map(text=>fitted(ctx,text,size,width,p.font,p.bold,maxLines).lines.length));
@@ -165,12 +165,12 @@ export async function drawImagePreview(track,kind,p,lyricIndex=0,motion=null){
     const current=fitted(ctx,cues[index],size,width,p.font,p.bold,maxLines),gap=size*(p.neighbors==='stack'?wrapped*1.25+.3:wrapped*.8+.65);
     ctx.save();ctx.beginPath();ctx.rect(low,top,high-low,bottom-top);ctx.clip();
     // 줄 음영: 전체 가사(보이는 구절 전체 영역) + 표시 구절(현재 줄)
-    if(p.lyric_highlight&&p.lyric_fx_all){const reach=(p.neighbors==='stack'?2:1)*gap+size*wrapped*.7+(clamp(p.outline,0,1,.19)*2+clamp(p.shadow,0,1.5,.19))*unit+2;const a=Math.max(kind==='lyric'?top:0,y-reach),b=Math.min(kind==='lyric'?bottom:h,y+reach);ctx.fillStyle=highlightFill(p);ctx.fillRect(low,a,high-low,b-a);}
+    if(p.lyric_highlight&&p.lyric_fx_all){const reach=(p.neighbors==='stack'?2:1)*gap+size*wrapped*.7+(clamp(p.outline,0,1,.19)*2+clamp(p.shadow,0,1.5,.19))*unit+2;const a=Math.max(isLyric(kind)?top:0,y-reach),b=Math.min(isLyric(kind)?bottom:h,y+reach);ctx.fillStyle=highlightFill(p);ctx.fillRect(low,a,high-low,b-a);}
     if(p.lyric_highlight&&p.lyric_fx_current!==false){const half=current.size*(current.lines.length*.625+.25);ctx.fillStyle=highlightFill(p);ctx.fillRect(low,y-half,high-low,half*2);}
     // 그림자 범위: 표시 구절만 끄면 현재 줄 그림자 없음, 전체를 끄면 앞뒤 구절은 기본 그림자(2px)
     const mainStyle=p.lyric_fx_current===false?{...p,shadow:0}:p,sideStyle=p.lyric_fx_all?p:{...p,shadow:px(2),shadow_color:'#000000'};
     const offsets=p.neighbors==='stack'?[-2,-1,1,2]:p.neighbors==='both'?[-1,1]:p.neighbors==='next'?[1]:[];
-    for(const offset of offsets){if(index+offset<0||index+offset>=cues.length)continue;ctx.save();if(p.neighbors==='stack')ctx.globalAlpha=Math.abs(offset)===1?170/255:95/255;drawText(ctx,fitted(ctx,cues[index+offset],Math.max(8,size-4*factor),width,p.font,p.bold,maxLines),x,y+offset*gap,sideStyle,factor,kind==='lyric'?'#AAB3C2':legacy.neighbor_color||'#9CA3AF');ctx.restore();}
+    for(const offset of offsets){if(index+offset<0||index+offset>=cues.length)continue;ctx.save();if(p.neighbors==='stack')ctx.globalAlpha=Math.abs(offset)===1?170/255:95/255;drawText(ctx,fitted(ctx,cues[index+offset],Math.max(8,size-4*factor),width,p.font,p.bold,maxLines),x,y+offset*gap,sideStyle,factor,isLyric(kind)?'#AAB3C2':legacy.neighbor_color||'#9CA3AF');ctx.restore();}
     drawText(ctx,current,x,y,mainStyle,factor);
     ctx.restore();
     {const half=textWidth(ctx,current.lines,current.size,p)/2,reach=current.lines.length*current.size*.625+(offsets.length?Math.max(...offsets.map(Math.abs))*gap:0);

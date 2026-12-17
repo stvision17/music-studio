@@ -2,7 +2,7 @@
 from pathlib import Path
 from PIL import Image, ImageOps, ImageFilter, ImageEnhance
 from studio.project import VideoSettings
-from .video_profiles import VideoProfile, canvas, highlight_color, complement
+from .video_profiles import VideoProfile, canvas, highlight_color, complement, LYRIC_KINDS
 from .video_units import pixels, BASE
 from .lyric_layout import layout
 
@@ -15,7 +15,7 @@ class LyricSettings(VideoSettings):
 
 def compose_image(item, kind, settings, output):
     width, height = canvas(settings)
-    if kind != 'lyric':
+    if kind not in LYRIC_KINDS:
         source = item.get('background_image')
         if not source:
             raise ValueError('이 형식의 배경 이미지를 등록해 주세요.')
@@ -46,6 +46,7 @@ def compose_image(item, kind, settings, output):
         spec = layout(settings.aspect, settings.lyric_layout)
         cx, cy, bw, bh = spec['cover']
         if settings.cover_x is not None: cx = settings.cover_x/100     # 직접 옮긴 커버 위치
+        elif not settings.captions: cx = .5                            # 일반형: 가사 자리가 없으니 가운데
         if settings.cover_y is not None: cy = settings.cover_y/100
         box = (round(width*bw*scale), round(height*bh*scale))
         cover = ImageOps.contain(cover, box, Image.Resampling.LANCZOS)
@@ -73,7 +74,7 @@ def render_settings(item, kind, options):
     legacy = item.get('legacy_settings') or {}
     allowed = VideoSettings.__dataclass_fields__
     legacy = {k:v for k,v in legacy.items() if k in allowed}
-    settings = (LyricSettings if kind == 'lyric' else VideoSettings)(**legacy)
+    settings = (LyricSettings if kind in LYRIC_KINDS else VideoSettings)(**legacy)
     # 크기는 화면 짧은 변 대비 %: 픽셀은 이 화면 크기로, pt는 픽셀의 3/4(96/72)
     px = lambda pct: pixels(pct, width, height)
     pt = lambda pct: px(pct)*3/4
@@ -97,7 +98,7 @@ def render_settings(item, kind, options):
     settings.caption_highlight_opacity = p.lyric_highlight_opacity/100
     settings.caption_x = p.lyric_x
     settings.y, settings.lines, settings.neighbors = p.lyric_y, p.lines, p.neighbors
-    if kind == 'lyric':
+    if kind in LYRIC_KINDS:
         spec=layout(p.aspect, p.lyric_layout)
         left,top,right,bottom=spec['captions']
         settings.caption_region=(left,right)

@@ -1,5 +1,5 @@
-import {esc} from './views.js?v=123';
-import {drawOverlays,overlayChecks,fullFrame} from './screen-overlay.js?v=123';
+import {esc} from './views.js?v=129';
+import {drawOverlays,overlayChecks,fullFrame} from './screen-overlay.js?v=129';
 export function framingBox(image,ratio,frame){const sw=Math.min(image.width,image.height*ratio)/frame.zoom,sh=sw/ratio;return [(image.width-sw)*frame.x/100,(image.height-sh)*frame.y/100,sw,sh];}
 export function fullImageBox(image,ratio){const sw=Math.max(image.width,image.height*ratio),sh=sw/ratio;return [(image.width-sw)/2,(image.height-sh)/2,sw,sh];}
 export function openFraming({src,title='이미지 비율과 위치 조정',ratio='original',frame={zoom:1,x:50,y:50},otherFrame=null,fullStart=false,chooseRatio=true,overlay=false}){

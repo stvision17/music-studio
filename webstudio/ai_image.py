@@ -62,7 +62,8 @@ SVG_STYLES = {
 SVG_COMPOSITIONS = ['풍경 전체를 담은 원경 구도', '사람의 뒷모습이나 상징적인 사물 하나에 집중한 구도',
                     '빛·하늘·색의 흐름을 중심으로 한 추상적 구도', '창문·길·물가처럼 공간감 있는 중경 구도']
 MAX_CANDIDATES = 24
-TARGETS = {'shorts_image': 'shorts', 'playlist_image': 'playlist', 'album_cover': 'lyric', 'lyric_background': 'lyric',
+# shorts_image·playlist_image: 지운 쇼츠·플레이리스트의 예전 배경 칸. 화면에서는 더 고르지 않고 비율만 맞춘다
+TARGETS = {'shorts_image': 'lyric', 'playlist_image': 'lyric_wide', 'album_cover': 'lyric', 'lyric_background': 'lyric',
            'i2mv_scene': 'i2mv'}   # i2mv_scene: 가사 대신 사용자가 한글로 쓴 설명으로 그린다
 SIZES = comfy.SIZES   # ComfyUI(Qwen Image 2.1) 출력 크기
 # ---------- 화풍: 실사 · 애니 · 일러스트 (참고 이미지를 쓰면 화풍 대신 참고 이미지를 따른다) ----------
@@ -718,8 +719,8 @@ def process(job_id, track, options, work, cancel):
         from .ai_design import draw
         return draw(job_id, track, options, work, cancel)
     target, style, count = options['target'], options['style'], options['count']
-    kind = TARGETS[target]
-    aspect = '1:1' if target == 'album_cover' else profile(track, kind).aspect
+    from .ai_design import aspect_of
+    aspect = aspect_of(track, target, options.get('kind'))
     reference = None   # 참고 그림의 '화풍 글'(그림 자체는 생성 모델에 넘기지 않는다)
     if options.get('use_reference') and track.get('ai_reference'):
         source = store.path(track['ai_reference'])
@@ -863,6 +864,7 @@ class GenerateRequest(BaseModel):
     design: bool = False   # 쇼츠·플레이리스트·리릭: 장면 설명·참고 이미지(ai_design)대로 그리기
     feedback: str = Field('', max_length=800)   # design: 고른 후보를 수정 요청대로 다시 그리기
     from_candidate: str = Field('', max_length=40)
+    kind: Literal['lyric', 'lyric_wide', 'lyric_short', 'i2mv'] | None = None   # 지금 고치는 영상 칸(고정 배경 비율)
 
 
 @router.get('/api/ai-image/status')

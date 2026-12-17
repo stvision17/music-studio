@@ -57,9 +57,12 @@ def _live(track_id, target):
     return designs[target]
 
 
-def aspect_of(track, target):
-    from .video_profiles import profile
-    return '1:1' if target == 'album_cover' else profile(track, _ai().TARGETS[target]).aspect
+def aspect_of(track, target, kind=None):
+    from .video_profiles import profile, LYRIC_KINDS
+    if target == 'album_cover':
+        return '1:1'
+    # 고정 배경은 지금 고치는 칸(가로형이면 16:9)의 비율로 그린다
+    return profile(track, kind if target == 'lyric_background' and kind in LYRIC_KINDS else _ai().TARGETS[target]).aspect
 
 
 def build_spec(en, target, aspect, style, focus='scene', reference=None, group=None):
@@ -148,7 +151,7 @@ def write_prompt(job_id, track, options, work, cancel):
     reference = style_reference(job_id, track, options, work, cancel, .05)
     group = _ai().group_for(track['id'], options['style'], bool(reference))
     scene_ko, en = write_fields(job_id, track, target, design, work, cancel, .2, group)
-    spec = build_spec(en, target, aspect_of(track, target), options['style'], options.get('focus', 'scene'), reference, group)
+    spec = build_spec(en, target, aspect_of(track, target, options.get('kind')), options['style'], options.get('focus', 'scene'), reference, group)
     save_fields(track['id'], target, design['scene_ko'].strip(), scene_ko, en, spec)
 
 
@@ -159,7 +162,7 @@ def draw(job_id, track, options, work, cancel):
     target, style, focus = options['target'], options['style'], options.get('focus', 'scene')
     engine = options.get('engine', 'codex')
     name = ai.ENGINE_NAMES[engine]
-    aspect = aspect_of(track, target)
+    aspect = aspect_of(track, target, options.get('kind'))
     design = design_of(track, target)
     feedback = (options.get('feedback') or '').strip()
     base = None
@@ -259,6 +262,7 @@ class PromptRequest(BaseModel):
     style: str = Field('watercolor', max_length=40)
     focus: Literal['person', 'scene'] = 'scene'
     use_reference: bool = True
+    kind: Literal['lyric', 'lyric_wide', 'lyric_short', 'i2mv'] | None = None   # 지금 고치는 영상 칸(고정 배경 비율)
 
 
 def _editable(track_id, target):
@@ -327,4 +331,4 @@ def prompt_route(track_id: str, target: str, request: PromptRequest):
     if not ai.claude_bin():
         raise ValueError('프롬프트를 쓸 Claude CLI(claude)를 찾을 수 없습니다.')
     return jobs.submit(track_id, 'ai_prompt', dict(target=target, style=ai.style_key(request.style), focus=request.focus,
-                                                   use_reference=request.use_reference))
+                                                   use_reference=request.use_reference, kind=request.kind))

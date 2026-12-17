@@ -36,17 +36,17 @@ def test_bar_count_and_fill_ratio_follow_settings_at_any_resolution():
 
 def test_old_profiles_keep_legacy_bars_and_signature():
     old = {'visualizer': 'bars', 'visualizer_thickness': 4.0}                                # 예전에 저장한 설정(굵기 키 없음)
-    t = {'name': 'x', 'video_profiles': {'shorts': dict(old)}}
-    p = profile(t, 'shorts')
+    t = {'name': 'x', 'video_profiles': {'lyric': dict(old)}}
+    p = profile(t, 'lyric')
     assert p.visualizer_bars == 48 and p.visualizer_fill is None
-    s = render_settings({'name': 'x'}, 'shorts', p.model_dump())
+    s = render_settings({'name': 'x'}, 'lyric', p.model_dump())
     assert s.visualizer_bars == 48 and s.visualizer_fill is None
     legacy = {k: v for k, v in p.model_dump().items() if k not in ('visualizer_bars', 'visualizer_fill')}
-    assert provenance(t, 'shorts') == provenance(t, 'shorts', legacy)                     # 예전 영상은 '다시 만들기'로 안 바뀜
-    fresh = profile({'name': 'y', 'video_profiles': {}}, 'shorts')
+    assert provenance(t, 'lyric') == provenance(t, 'lyric', legacy)                     # 예전 영상은 '다시 만들기'로 안 바뀜
+    fresh = profile({'name': 'y', 'video_profiles': {}}, 'lyric')
     assert fresh.visualizer_bars == 48 and fresh.visualizer_fill == 60                     # 새 곡은 칸 대비 60%
     changed = {**p.model_dump(), 'visualizer_bars': 16, 'visualizer_fill': 50}
-    assert provenance(t, 'shorts', changed) != provenance(t, 'shorts')
+    assert provenance(t, 'lyric', changed) != provenance(t, 'lyric')
     with pytest.raises(Exception):
         VideoProfile(visualizer_bars=100)
 

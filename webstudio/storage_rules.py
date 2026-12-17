@@ -16,7 +16,7 @@ from pathlib import Path, PurePosixPath
 from . import library_ops, store
 
 PHASES = (1, 2, 3, 4)
-VIDEO_KINDS = ('shorts', 'playlist', 'lyric', 'i2mv')
+VIDEO_KINDS = ('shorts', 'playlist', 'lyric', 'lyric_wide', 'lyric_short', 'i2mv')   # 쇼츠·플레이리스트는 예전 파일용
 # 단계가 명시적으로 비우는 칸. 이 칸들만 keep-set에서 뺀다(video_preview_*는 접두어로 따로 본다).
 CLEARED = ('preview', 'preview_signature', 'preview_metrics', 'residual', 'outputs', 'ai_images',
            'i2mv_draft', 'i2mv_draft_signature', 'i2mv_draft_created')

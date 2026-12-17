@@ -104,50 +104,50 @@ def test_lyric_modes_preview_resolution_and_staleness(client,tmp_path):
     image(client,t,'lyric_background','#244077')
     srt='1\n00:00:00,000 --> 00:00:00,800\n첫 문장\n\n2\n00:00:01,000 --> 00:00:01,800\n한 곡쯤 마음에\n\n3\n00:00:02,000 --> 00:00:02,900\n남으면 충분해요'
     assert client.patch(f"/api/tracks/{t['id']}",json={'srt':srt}).status_code==200
-    settings(client,t,'lyric',aspect='16:9',resolution='hd',background='mirror',cover_ratio='1:1',neighbors='both',visualizer='none')
-    t=render(client,t,'lyric')
+    settings(client,t,'lyric_wide',resolution='hd',background='mirror',cover_ratio='1:1',neighbors='both',visualizer='none')
+    t=render(client,t,'lyric_wide')
     report=t['outputs'][-2]['report'] if t['outputs'][-1]['kind']=='chapters' else t['outputs'][-1]['report']
     assert (report['width'],report['height'])==(1280,720)
     assert abs(report['duration']-3)<.1
-    t=render(client,t,'lyric',True,1.3)
-    assert t['video_status']['lyric']['preview_current']
+    t=render(client,t,'lyric_wide',True,1.3)
+    assert t['video_status']['lyric_wide']['preview_current']
     frame=tmp_path/'final-frame.jpg'
-    media.ffmpeg(['-ss','1.3','-i',str(store.path(t['video_lyric'])),'-frames:v','1',str(frame)])
+    media.ffmpeg(['-ss','1.3','-i',str(store.path(t['video_lyric_wide'])),'-frames:v','1',str(frame)])
     a=np.asarray(Image.open(frame)).astype(float)
-    b=np.asarray(Image.open(store.path(t['video_preview_lyric']))).astype(float)
+    b=np.asarray(Image.open(store.path(t['video_preview_lyric_wide']))).astype(float)
     assert np.abs(a-b).mean()<3  # Identical adjacent-cue context at the selected final-frame time.
-    settings(client,t,'lyric',resolution='fhd',aspect='9:16',background='fixed',cover_ratio='4:6',visualizer='none',font_color='#FFFF88')
-    assert not client.get('/api/workspace').json()['tracks'][t['id']]['video_status']['lyric']['current']
+    settings(client,t,'lyric',resolution='fhd',background='fixed',cover_ratio='4:6',visualizer='none',font_color='#FFFF88')
+    assert client.get('/api/workspace').json()['tracks'][t['id']]['video_status']['lyric_wide']['current']   # 세로형을 바꿔도 가로형은 그대로
     t=render(client,t,'lyric',True,1.2)
     assert Image.open(store.path(t['video_preview_lyric'])).size==(1080,1920)
-    response=client.get(f"/api/tracks/{t['id']}/media/video_lyric",headers={'Range':'bytes=0-99'})
+    response=client.get(f"/api/tracks/{t['id']}/media/video_lyric_wide",headers={'Range':'bytes=0-99'})
     assert response.status_code==206
 
 
 def test_short_clip_and_full_playlist_independent_settings(client):
     first=run(client,upload(client),'master');second=run(client,upload(client),'master')
     for t,color in ((first,'#804020'),(second,'#204080')):
-        image(client,t,'shorts_image',color);image(client,t,'playlist_image',color)
-        settings(client,t,'shorts',resolution='hd',clip_start=1,clip_duration=1,captions=False,visualizer='none')
-        settings(client,t,'playlist',resolution='hd',captions=False,visualizer='none',font_color='#88FFEE')
-    first=render(client,first,'shorts')
-    probe=media.probe(store.path(first['video_shorts']))
+        image(client,t,'album_cover',color)
+        settings(client,t,'lyric_short',resolution='hd',clip_start=1,clip_duration=1,captions=False,visualizer='none')
+        settings(client,t,'lyric_wide',resolution='hd',captions=False,visualizer='none',font_color='#88FFEE')
+    first=render(client,first,'lyric_short')
+    probe=media.probe(store.path(first['video_lyric_short']))
     assert abs(float(probe['format']['duration'])-1)<.1
-    assert next(s for s in probe['streams'] if s['codec_type']=='video')['width']==720
-    first=render(client,first,'playlist')
-    single=first['video_playlist']
+    assert next(s for s in probe['streams'] if s['codec_type']=='video')['width']==720   # 하이라이트는 세로
+    first=render(client,first,'lyric_wide')
+    single=first['video_lyric_wide']
     r=client.post('/api/playlists/render',json={'tracks':[second['id'],first['id']],'loops':2,'fade_seconds':.2,'name':'순서 검증'})
     assert r.status_code==200,r.text
     result=wait(client,r.json()['id'],180)
     assert result['status']=='done',result
     state=client.get('/api/workspace').json()['tracks']
-    assert state[first['id']]['video_playlist']==single
-    assert not state[second['id']].get('video_playlist')
+    assert state[first['id']]['video_lyric_wide']==single
+    assert not state[second['id']].get('video_lyric_wide')
     output=next(o for o in reversed(state[second['id']]['outputs']) if o['kind']=='mp4')
     assert output['report']['combined_playlist'] and output['report']['songs']==4
     assert abs(output['report']['duration']-13.2)<.2
-    assert state[first['id']]['video_profiles']['shorts']['aspect']=='9:16'
-    assert state[first['id']]['video_profiles']['playlist']['aspect']=='9:16'   # 기본 화면 9:16
+    assert state[first['id']]['video_profiles']['lyric_short']['aspect']=='9:16'
+    assert state[first['id']]['video_profiles']['lyric_wide']['aspect']=='16:9'   # 합치기는 가로형끼리(기본)
     chapters=store.path(output['file']).with_suffix('.chapters.txt').read_text(encoding='utf-8-sig')
     assert len(chapters.splitlines())==4
 
