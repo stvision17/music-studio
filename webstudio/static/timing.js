@@ -1,5 +1,5 @@
-import {esc} from './views.js?v=129';
-import {playAudio} from './player.js?v=129';
+import {esc} from './views.js?v=141';
+import {playAudio} from './player.js?v=141';
 
 const stamp = '\\d{1,3}:\\d{2}:\\d{2}[,.]\\d{1,3}';
 const timingLine = new RegExp(`^\\s*(${stamp})\\s*(?:-->|,)\\s*(${stamp})\\s*$`);
@@ -41,7 +41,7 @@ export function cueProblems(cues, duration) {
   });
 }
 
-export function mountTiming(track, {persist, notify}) {
+export function mountTiming(track, {persist, notify, saveClip}) {
   const root = document.querySelector('#timingEditor');
   const audio = document.querySelector('#audio');
   const get = name => root.querySelector(`[data-timing-${name}]`);
@@ -57,6 +57,43 @@ export function mountTiming(track, {persist, notify}) {
   let cues = [], selected = null, active = null, undo = [], drag = null, audition = null, textEdit = null;
   let base = {lyrics: '', srt: '', ids: []}, tableSrt = '', parseError = '', saveError = '', busy = false, timer, saving, animation;
   const cue = () => cues.find(item => item.id === selected);
+  // 하이라이트: 시작·끝으로 태그한 구절(id). 저장값은 세로형 영상에서 잘라 낼 구간(clip_start·clip_duration, 초)
+  let clip = track.video_profiles?.lyric_short?.clip_start != null ? {...track.video_profiles.lyric_short} : null, tags = null;
+  const sung = () => cues.filter(item => item.text.trim());
+  function clipOf(a, b) {   // 시작 가사 0.3초 앞 ~ 끝 가사 1.5초 뒤(다음 가사 시작 전까지)
+    const list = sung(), next = list[list.indexOf(b) + 1];
+    const start = Math.floor(Math.max(0, a.start / 1000 - .3) * 10) / 10;
+    const end = Math.min(duration / 1000, Math.max(b.end / 1000, Math.min(b.end / 1000 + 1.5, next ? next.start / 1000 : Infinity)));
+    return {clip_start: start, clip_duration: Math.floor((end - start) * 10) / 10};
+  }
+  function findTags() {     // 저장된 구간 → 태그한 구절(production.js clipLines와 같은 규칙)
+    if (!clip) return null;
+    const list = sung(), end = clip.clip_start + clip.clip_duration;
+    const a = list.find(item => item.start / 1000 >= (clip.clip_start > 0 ? clip.clip_start + .29 : 0));
+    const b = a && list.filter(item => item.start >= a.start && item.end / 1000 <= end + .15).pop();
+    return b ? {a: a.id, b: b.id} : null;
+  }
+  async function tag(edge) {
+    const item = cue();
+    if (!item?.text.trim()) throw new Error('가사가 있는 구절을 골라 주세요.');
+    const order = id => cues.findIndex(x => x.id === id);
+    let {a, b} = tags || {a: item.id, b: item.id};
+    if (edge === 'start') { a = item.id; if (order(b) < order(a)) b = a; }
+    else { b = item.id; if (order(a) > order(b)) a = b; }
+    await putClip({a, b});
+  }
+  async function putClip(next) {
+    const value = clipOf(cues.find(x => x.id === next.a), cues.find(x => x.id === next.b));
+    tags = next;
+    if (clip?.clip_start !== value.clip_start || clip?.clip_duration !== value.clip_duration) { await saveClip(track.id, value); clip = value; }
+    paintRows(false);
+  }
+  function paintClip() {
+    const box = get('highlight');
+    const n = Math.round(clip?.clip_duration || 0), length = n >= 60 ? `${Math.floor(n / 60)}분 ${n % 60}초` : `${n}초`;
+    box.textContent = tags && clip ? `${length} · ${clock(clip.clip_start * 1000)}~${clock((clip.clip_start + clip.clip_duration) * 1000)}` : '구간 없음';
+    box.classList.toggle('on', Boolean(tags));
+  }
   const dirty = () => tableSrt !== base.srt || lyrics.value !== base.lyrics || raw.value !== tableSrt;
   const issues = () => cueProblems(cues, duration);
   function status() {
@@ -71,13 +108,16 @@ export function mountTiming(track, {persist, notify}) {
 
   function paintRows(fillFields = true) {
     const invalid = issues();
-    list.innerHTML = cues.map((item, i) => `<button type="button" class="timing-row ${invalid[i] ? 'invalid' : ''}" data-cue-row="${item.id}" aria-label="${i + 1}번 구절 ${esc(item.text.replace(/\n/g, ' '))}" title="${esc(invalid[i])}">
-      <strong>${i + 1}</strong><span>${esc(item.text || '가사 입력')}</span><small class="mono">${clock(item.start, true)} – ${clock(item.end, true)}</small>
+    if (!tags || !(cues.some(x => x.id === tags.a) && cues.some(x => x.id === tags.b))) tags = findTags();   // SRT를 새로 읽으면 구절 id가 바뀐다
+    const from = tags ? cues.findIndex(x => x.id === tags.a) : -1, to = tags ? cues.findIndex(x => x.id === tags.b) : -2;
+    list.innerHTML = cues.map((item, i) => `<button type="button" class="timing-row ${invalid[i] ? 'invalid' : ''} ${i >= from && i <= to ? 'in-highlight' : ''}" data-cue-row="${item.id}" aria-label="${i + 1}번 구절 ${esc(item.text.replace(/\n/g, ' '))}" title="${esc(invalid[i])}">
+      <strong>${i + 1}</strong><span>${i === from ? '<em class="hl-tag">시작</em>' : ''}${i === to ? '<em class="hl-tag">끝</em>' : ''}${esc(item.text || '가사 입력')}</span><small class="mono">${clock(item.start, true)} – ${clock(item.end, true)}</small>
     </button>`).join('') || '<p class="hint timing-empty">저장된 자막이 없습니다.</p>';
     get('blocks').innerHTML = cues.map((item, i) => `<div class="timing-block ${invalid[i] ? 'invalid' : ''}" data-cue-block="${item.id}" style="left:${percent(item.start)}%;width:${Math.max(0, percent(item.end) - percent(item.start))}%">
       <i data-drag-edge="start"></i><span title="${esc(item.text)}">${i + 1} · ${esc(item.text)}</span><i data-drag-edge="end"></i>
     </div>`).join('');
     get('count').textContent = `${cues.length}개`;
+    paintClip();
     active = undefined;
     paintSelection(fillFields);
     paintPosition();
@@ -189,7 +229,8 @@ export function mountTiming(track, {persist, notify}) {
         values.expected_srt = base.srt;
         values.cue_origins = snapshot.ids.map(id => indices.get(id) ?? null);
       }
-      const request = persist(track.id, values).then(() => { base = snapshot; saveError = ''; });
+      const request = persist(track.id, values).then(() => { base = snapshot; saveError = ''; })
+        .then(() => tags && putClip(tags));   // 타이밍을 고치면 태그한 구절 기준으로 하이라이트 시간도 맞춘다
       saving = request;
       status();
       try { await request; }
@@ -298,7 +339,7 @@ export function mountTiming(track, {persist, notify}) {
     else audio.pause();
   };
   const actions = {
-    play: togglePlay, locate: () => scrollToTime(position()),
+    play: togglePlay, 'hl-start': () => tag('start'), 'hl-end': () => tag('end'), locate: () => scrollToTime(position()),
     start: () => editEdge('start', position(), true), end: () => editEdge('end', position(), true),
     'start-earlier': () => nudgeEdge('start', -1), 'start-later': () => nudgeEdge('start', 1),
     'end-earlier': () => nudgeEdge('end', -1), 'end-later': () => nudgeEdge('end', 1),

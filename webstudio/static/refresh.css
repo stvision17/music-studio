@@ -695,3 +695,6 @@ input[type=password], input[type=search], input[type=email] { width: 100%; min-h
 }
 .screen-grid { align-items: stretch !important; }
 .screen-grid > *, .asset-col .video-asset, .asset-col .asset-picture { width: 100%; }
+/* 칸 높이가 auto여도 사진은 칸 안에 맞춘다(원래 크기로 넘치지 않게) */
+.asset-col .asset-picture { position: relative; min-height: 120px; }
+.asset-col .asset-picture img { position: absolute; inset: 0; }

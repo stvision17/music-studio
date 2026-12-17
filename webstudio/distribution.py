@@ -1,4 +1,4 @@
-"""배포 준비: 쇼츠 하이라이트 구간 추천과 YouTube 썸네일 생성."""
+"""배포 준비: YouTube 썸네일 생성."""
 from __future__ import annotations
 
 import hashlib
@@ -7,75 +7,14 @@ import os
 from functools import lru_cache
 from pathlib import Path
 
-import numpy as np
-from fastapi import APIRouter, Query
+from fastapi import APIRouter
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 from pydantic import BaseModel, Field
 
-from studio.media import decode
-from studio.subtitles import parse
 from . import flow, jobs, store
 
 router = APIRouter()
-RATE = 8000          # 에너지 분석에는 낮은 샘플레이트로 충분하다.
-HOP = .25            # 초 단위 분석 간격
-PRE_ROLL = .3        # 가사 시작보다 살짝 앞에서 시작
 THUMB_SIZE = (1280, 720)
-
-
-# ---------- 쇼츠 하이라이트 ----------
-
-def loudness_curve(path):
-    """HOP 간격의 단기 음량(dB)."""
-    audio = decode(path, RATE).mean(axis=0)
-    hop = int(RATE*HOP)
-    frames = len(audio)//hop
-    if frames < 2:
-        return np.zeros(1)
-    energy = (audio[:frames*hop].reshape(frames, hop)**2).mean(axis=1)
-    db = 10*np.log10(energy+1e-10)
-    # 1초 이동 평균으로 순간 피크보다 구간의 밀도를 본다.
-    return np.convolve(db, np.ones(4)/4, mode='same')
-
-
-def best_window(curve, duration, length):
-    """평균 음량이 가장 높은 length초 구간의 시작(초). 곡 앞 8%는 인트로로 보고 약간 감점."""
-    span = max(1, int(round(length/HOP)))
-    if span >= len(curve):
-        return 0.0
-    sums = np.convolve(curve, np.ones(span), mode='valid')/span
-    starts = np.arange(len(sums))*HOP
-    sums = sums - np.where(starts < duration*.08, 1.5, 0)
-    return float(starts[int(np.argmax(sums))])
-
-
-def snap_to_cue(start, cues, length, duration):
-    """가까운 가사 구절 시작에 맞춘다(앞 6초 ~ 뒤 3초 범위)."""
-    nearby = [c.start for c in cues if start-6 <= c.start <= start+3]
-    if not nearby:
-        return start, False
-    chosen = min(nearby, key=lambda s: abs(s-start))
-    return max(0.0, min(duration-length, chosen-PRE_ROLL)), True
-
-
-def highlight(track, length):
-    duration = float(track.get('analysis', {}).get('duration') or 0)
-    if not duration:
-        raise ValueError('음원 분석이 끝난 뒤 다시 시도해 주세요.')
-    if duration <= length:
-        return {'start': 0.0, 'length': round(duration, 1), 'reason': '곡이 짧아 처음부터 끝까지 사용합니다.'}
-    source = store.path(track.get('master') or track.get('audition_source') or track['source'])
-    start = best_window(loudness_curve(source), duration, length)
-    cues = parse(track['srt']) if (track.get('srt') or '').strip() else []
-    start, snapped = snap_to_cue(start, cues, length, duration)
-    start = round(max(0.0, min(duration-length, start)), 1)
-    reason = '곡에서 평균 음량이 가장 높은 구간' + (' · 가사 구절 시작에 맞춤' if snapped else '')
-    return {'start': start, 'length': float(length), 'reason': reason}
-
-
-@router.get('/api/tracks/{track_id}/highlight')
-def highlight_route(track_id: str, length: int = Query(60, ge=15, le=180)):
-    return highlight(store.track(track_id), length)
 
 
 # ---------- 썸네일 ----------

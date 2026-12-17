@@ -1,16 +1,13 @@
-"""배포 준비: 쇼츠 하이라이트, 썸네일, 업로드 문구, 쇼츠 기본 길이·페이드 (격리된 데이터만 사용)."""
+"""배포 준비: 하이라이트 설정, 썸네일, 업로드 문구, 쇼츠 기본 길이·페이드 (격리된 데이터만 사용)."""
 import io
 
-import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
-from scipy.io import wavfile
 
-from studio.media import decode
 from webstudio import distribution, store
 from webstudio.server import app
-from webstudio.video_profiles import defaults, profile
+from webstudio.video_profiles import profile
 
 
 @pytest.fixture
@@ -22,16 +19,6 @@ def client(tmp_path, monkeypatch):
         yield c
 
 
-def song(path, loud_from, loud_to, length=150, rate=8000):
-    """조용한 곡 가운데 loud_from~loud_to 초만 크게 들리는 테스트 음원."""
-    t = np.arange(length*rate)/rate
-    wave = .02*np.sin(2*np.pi*220*t)
-    loud = (t >= loud_from) & (t < loud_to)
-    wave[loud] = .5*np.sin(2*np.pi*220*t[loud])
-    path.parent.mkdir(parents=True, exist_ok=True)
-    wavfile.write(path, rate, np.stack([wave, wave], axis=1).astype('float32'))
-
-
 def add_track(track_id='t1', duration=150, srt='', **extra):
     store.STATE['tracks'][track_id] = dict(id=track_id, name='봄날의 노래', created=store.now(), updated=store.now(),
                                           source=f'tracks/{track_id}/original.wav', analysis={'duration': duration},
@@ -39,32 +26,18 @@ def add_track(track_id='t1', duration=150, srt='', **extra):
     store.save()
 
 
-def test_highlight_finds_loudest_minute(client):
-    song(store.DATA/'tracks/t1/original.wav', 70, 130)
-    add_track()
-    r = client.get('/api/tracks/t1/highlight?length=60').json()
-    assert r['length'] == 60 and 66 <= r['start'] <= 74, r
+def test_highlight_uses_portrait_settings_and_its_own_lyric_range():
+    own = {'lyric': {'font_color': '#123456', 'clip_start': 5},
+           'lyric_short': {'font_color': '#FFFFFF', 'clip_start': 41.7, 'clip_duration': 22.3, 'clip_fade_in': 0, 'clip_fade_out': 3}}
+    p = profile({'id': 'x', 'name': 'x', 'video_profiles': own}, 'lyric_short')
+    assert p.font_color == '#123456' and p.aspect == '9:16'       # 화면은 세로형 설정 그대로
+    assert (p.clip_start, p.clip_duration, p.clip_fade_in, p.clip_fade_out) == (41.7, 22.3, 0, 3)   # 구간·페이드만 하이라이트 것
 
 
-def test_highlight_snaps_to_lyric_line(client):
-    song(store.DATA/'tracks/t1/original.wav', 70, 130)
-    add_track(srt='1\n00:01:08,500 --> 00:01:12,000\n후렴 시작\n')
-    r = client.get('/api/tracks/t1/highlight?length=60').json()
-    assert r['start'] == pytest.approx(68.2, abs=.05) and '가사' in r['reason']
-
-
-def test_highlight_short_song_uses_everything(client):
-    song(store.DATA/'tracks/t1/original.wav', 0, 40, length=45)
-    add_track(duration=45)
-    assert client.get('/api/tracks/t1/highlight?length=60').json() == {
-        'start': 0.0, 'length': 45.0, 'reason': '곡이 짧아 처음부터 끝까지 사용합니다.'}
-    assert client.get('/api/tracks/t1/highlight?length=5').status_code == 422
-
-
-def test_highlight_default_is_thirty_seconds():
-    assert defaults('lyric_short')['clip_duration'] == 30
-    saved = {'id': 'x', 'name': 'x', 'video_profiles': {'lyric_short': {'clip_duration': 45}}}
-    assert profile(saved, 'lyric_short').clip_duration == 45  # 저장한 값은 그대로
+def test_highlight_render_needs_a_chosen_lyric_range(client):
+    add_track(stage=4, master='tracks/t1/master.wav')
+    r = client.post('/api/tracks/t1/render', json={'profile': 'lyric_short'})
+    assert r.status_code == 400 and '가사 구간' in r.json()['detail']
 
 
 def test_thumbnail_is_1280x720_and_recorded(client):

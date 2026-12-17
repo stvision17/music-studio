@@ -1,7 +1,7 @@
 // YouTube Shorts 화면 겹쳐 보기: 미리보기에만 그리고 영상에는 넣지 않는다.
 // 실제 화면 캡처 없이 일반적인 Shorts 배치(오른쪽 버튼 열, 왼쪽 아래 채널·제목·음악)를 대략 옮긴 값이다.
 // 휴대폰 화면 캡처를 받으면 아래 좌표와 SHORTS_ZONES를 다시 맞춘다. 아래 탐색 막대는 영상 밖이라 그리지 않는다.
-import { phone, SHOT_W } from './phone-frame.js?v=129';
+import { phone, SHOT_W } from './phone-frame.js?v=141';
 
 // 가려지는 자리(영상 화면 %, 왼쪽·위·오른쪽·아래)
 export const SHORTS_ZONES = [

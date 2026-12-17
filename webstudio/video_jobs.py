@@ -12,6 +12,8 @@ from studio import media
 def snapshot_item(track, kind, override=None):
     if not track.get('master'):
         raise ValueError(track['name']+': 완성 음원이 필요합니다. 마스터링하거나 완성곡을 가져오세요.')
+    if kind == 'lyric_short' and not (track.get('video_profiles') or {}).get('lyric_short'):
+        raise ValueError('하이라이트 가사 구간을 가사·자막에서 먼저 태그하세요.')
     p = override or profile(track,kind).model_dump()
     def asset(key):
         return str(store.path(track[key])) if track.get(key) else None

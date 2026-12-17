@@ -1,8 +1,8 @@
 // AI 영상 탭: 씬 구성 컷의 타이밍·확정 이미지로 클립마다 LTX 영상을 만든다.
 // 단계: ① 영상 생성(후보로 쌓임) → ② 확정(나머지 후보 삭제) → ③ SR(1080p 다듬기 → 4K). 가사·제목은 파일 제작에서 얹는다.
-import {esc,time} from './views.js?v=129';
-import {videoTabs} from './production.js?v=129';
-import {overlayChecks} from './screen-overlay.js?v=129';
+import {esc,time} from './views.js?v=141';
+import {videoTabs} from './production.js?v=141';
+import {overlayChecks} from './screen-overlay.js?v=141';
 
 const KINDS=['aimv_prompt','aimv_gen','aimv_sr','aimv_prepare'];
 const inputs={},checks={};let hooks=null;

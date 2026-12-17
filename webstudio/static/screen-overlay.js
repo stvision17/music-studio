@@ -1,10 +1,10 @@
 // 세로(9:16) 화면 겹쳐 보기: Instagram 릴스 · YouTube Shorts 앱 화면을 미리보기 위에만 그린다.
 // 보기 전용이다. 영상 설정·저장값·영상 지문(provenance)과 무관하고, '릴스 배치'(lyric_layout)와도 서로 읽지 않는다.
 // 켜고 끈 상태는 브라우저에 기억하고, 바꾸면 'screen-overlay' 이벤트로 열린 미리보기들이 다시 그린다.
-import { layoutOf } from './lyric-layout.js?v=129';
-import { drawPhoneBase } from './phone-frame.js?v=129';
-import { drawReelsOverlay } from './reels-overlay.js?v=129';
-import { drawShortsOverlay, SHORTS_ZONES } from './shorts-overlay.js?v=129';
+import { layoutOf } from './lyric-layout.js?v=141';
+import { drawPhoneBase } from './phone-frame.js?v=141';
+import { drawReelsOverlay } from './reels-overlay.js?v=141';
+import { drawShortsOverlay, SHORTS_ZONES } from './shorts-overlay.js?v=141';
 
 export const OVERLAYS = {
   instagram: { label: 'Instagram 릴스', name: '릴스', draw: drawReelsOverlay, zones: () => layoutOf('9:16', 'reels').zones || [] },

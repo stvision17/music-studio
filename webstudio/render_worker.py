@@ -44,12 +44,10 @@ def prepare(project, item, kind, options, preview, preview_at, cancel,progress=l
         raise ValueError('하이라이트 시작 위치가 음원 끝보다 앞이어야 합니다.')
     audio = folder/'audio.wav'
     if start or length < item['duration']:
-        # 곡 중간을 자를 때 '툭' 끊기지 않도록 시작 0.25초, 끝 1.5초 페이드를 넣는다.
-        fades = []
-        if start > 0:
-            fades.append('afade=t=in:st=0:d=0.25')
-        if start+length < item['duration']-.05 and length > 4:
-            fades.append(f'afade=t=out:st={length-1.5:.3f}:d=1.5')
+        # 하이라이트 앞뒤 음성 페이드(초, 설정값). 구간 길이의 절반을 넘지 않게
+        fade_in, fade_out = min(p.clip_fade_in, length/2), min(p.clip_fade_out, length/2)
+        fades = ([f'afade=t=in:st=0:d={fade_in:.3f}'] if fade_in > 0 else []) + \
+                ([f'afade=t=out:st={length-fade_out:.3f}:d={fade_out:.3f}'] if fade_out > 0 else [])
         media.ffmpeg(['-ss', str(start), '-i', item['audio'], '-t', str(length),
                       *(['-af', ','.join(fades)] if fades else []), '-ar', '48000',
                       '-ac', '2', '-c:a', 'pcm_s24le', str(audio)], cancel=cancel)

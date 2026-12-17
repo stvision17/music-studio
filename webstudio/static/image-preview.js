@@ -1,7 +1,7 @@
-import {media} from './views.js?v=129';
-import {layoutOf,px,isLyric} from './lyric-layout.js?v=129';
-import {drawOverlays,overlayNotes} from './screen-overlay.js?v=129';
-import {framingBox,fullImageBox} from './framing.js?v=129';
+import {media} from './views.js?v=141';
+import {layoutOf,px,isLyric} from './lyric-layout.js?v=141';
+import {drawOverlays,overlayNotes} from './screen-overlay.js?v=141';
+import {framingBox,fullImageBox} from './framing.js?v=141';
 
 // Local, still-image composition. No audio decoding, render jobs or video requests.
 const images=new Map();

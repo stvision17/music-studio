@@ -101,7 +101,9 @@ class VideoProfile(BaseModel):
     subtitle_x: float = Field(50, ge=0, le=100)
     subtitle_y: float = Field(19, ge=0, le=100)
     clip_start: float = Field(0, ge=0, le=899)
-    clip_duration: float = Field(60, ge=1, le=180)
+    clip_duration: float = Field(60, ge=1, le=900)
+    clip_fade_in: float = Field(.25, ge=0, le=5)     # 하이라이트 앞 음성 페이드 인(초)
+    clip_fade_out: float = Field(1.5, ge=0, le=5)    # 하이라이트 끝 음성 페이드 아웃(초)
     blur: float = Field(10, ge=5, le=80)
     darkness: float = Field(.05, ge=0, le=.85)
     cover_scale: float = Field(80, ge=35, le=150)
@@ -133,10 +135,14 @@ def profile(track, kind):
     if kind not in KINDS:
         raise ValueError('지원하지 않는 영상 종류입니다.')
     own=track.get('video_profiles', {})
-    saved=own.get(kind, {}) or platform_default(kind)
-    if not saved and kind == 'lyric_short':      # 하이라이트는 저장 전까지 같은 곡의 세로형 설정을 따른다
-        saved={**(own.get('lyric') or platform_default('lyric')), 'clip_start': 0, 'clip_duration': 30}
-    elif not saved and kind == 'lyric_wide':     # 가로형은 배치가 달라 제목·부제 글자만 가져온다
+    if kind == 'lyric_short':      # 하이라이트는 세로형 설정 그대로, 가사로 고른 구간만 따로 저장한다
+        clip=own.get('lyric_short') or {}
+        clip_keys=('clip_start', 'clip_duration', 'clip_fade_in', 'clip_fade_out')
+        saved={**{k: v for k, v in (own.get('lyric') or platform_default('lyric')).items() if k not in clip_keys},
+               **{k: clip[k] for k in clip_keys if k in clip}}
+    else:
+        saved=own.get(kind, {}) or platform_default(kind)
+    if not saved and kind == 'lyric_wide':     # 가로형은 배치가 달라 제목·부제 글자만 가져온다
         saved={k: v for k, v in (own.get('lyric') or {}).items() if k in ('title', 'subtitle')}
         if saved:
             saved['visualizer_fill']=60     # 새 곡과 같은 막대 굵기(예전 가는 막대로 돌아가지 않게)
@@ -170,7 +176,7 @@ def profile(track, kind):
 
 
 # 새로 생긴 칸의 기본값(예전 영상과 똑같이 나온다)
-NEW_DEFAULTS = {'lyric_layout': 'default', 'italic': False, 'lyric_x': None, 'lyric_fx_all': False, 'lyric_fx_current': True,
+NEW_DEFAULTS = {'clip_fade_in': .25, 'clip_fade_out': 1.5, 'lyric_layout': 'default', 'italic': False, 'lyric_x': None, 'lyric_fx_all': False, 'lyric_fx_current': True,
                 'visualizer_height': 100, 'cover_x': None, 'cover_y': None, **{f'{s}_{k}': v for s in ('title', 'subtitle') for k, v in {
                     'color': None, 'bold': None, 'italic': False, 'outline': None, 'outline_color': None,
                     'shadow': None, 'shadow_color': None, 'band': False, 'band_color': '', 'band_opacity': 50}.items()}}

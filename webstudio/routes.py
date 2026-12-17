@@ -53,7 +53,7 @@ def save_profile(track_id:str,kind:Literal['lyric','lyric_wide','lyric_short','i
 
 
 # 형식(세로형·가로형·하이라이트·i2MV)마다 따로 두는 기본값. 곡마다 다른 값(제목·부제 글자, 하이라이트 구간)은 넣지 않는다.
-DEFAULT_SKIP=('title','subtitle','clip_start','clip_duration')
+DEFAULT_SKIP=('title','subtitle','clip_start','clip_duration','clip_fade_in','clip_fade_out')
 
 
 # 리릭에만 쓰는 칸(화면 가림 배치·커버). 다른 형식의 기본값에 들어가면 엉키므로 뺀다
@@ -110,6 +110,8 @@ def render_playlist(request:PlaylistRequest):
     for t in tracks:
         if flow.stage_of(t) < flow.STEPS.index('export'):
             raise ValueError(f'‘{t["name"]}’은(는) 아직 영상 설정을 완료하지 않았습니다. 영상 설정까지 마친 곡만 넣어 주세요.')
+        if not (t.get('video_profiles') or {}).get(request.kind):
+            raise ValueError(f'‘{t["name"]}’은(는) {"세로형" if request.kind=="lyric" else "가로형"} 영상 설정을 저장하지 않았습니다.')
     # 곡마다 저장한 플레이리스트 설정의 해상도가 같아야 합친다(비율·크기가 섞이면 화면이 깨진다).
     sizes=[(t['name'],canvas(profile(t,request.kind))) for t in tracks]  # 이름이 같은 곡도 있으므로 목록으로 비교
     if len({size for _,size in sizes})>1:

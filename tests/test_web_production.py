@@ -128,7 +128,8 @@ def test_short_clip_and_full_playlist_independent_settings(client):
     first=run(client,upload(client),'master');second=run(client,upload(client),'master')
     for t,color in ((first,'#804020'),(second,'#204080')):
         image(client,t,'album_cover',color)
-        settings(client,t,'lyric_short',resolution='hd',clip_start=1,clip_duration=1,captions=False,visualizer='none')
+        settings(client,t,'lyric',resolution='hd',captions=False,visualizer='none')   # 하이라이트 화면은 세로형 설정
+        settings(client,t,'lyric_short',clip_start=1,clip_duration=1)
         settings(client,t,'lyric_wide',resolution='hd',captions=False,visualizer='none',font_color='#88FFEE')
     first=render(client,first,'lyric_short')
     probe=media.probe(store.path(first['video_lyric_short']))
@@ -150,6 +151,14 @@ def test_short_clip_and_full_playlist_independent_settings(client):
     assert state[first['id']]['video_profiles']['lyric_wide']['aspect']=='16:9'   # 합치기는 가로형끼리(기본)
     chapters=store.path(output['file']).with_suffix('.chapters.txt').read_text(encoding='utf-8-sig')
     assert len(chapters.splitlines())==4
+
+
+def test_playlist_needs_saved_settings_of_that_kind(client):
+    t=run(client,upload(client),'master')
+    image(client,t,'album_cover')
+    settings(client,t,'lyric',resolution='hd',captions=False,visualizer='none')   # 세로형만 저장
+    r=client.post('/api/playlists/render',json={'tracks':[t['id']],'kind':'lyric_wide'})
+    assert r.status_code==400 and '가로형 영상 설정' in r.text, r.text
 
 
 def test_catalog_migration_idempotent_preserves_web_edits(client,monkeypatch):

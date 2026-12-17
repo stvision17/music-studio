@@ -1,4 +1,4 @@
-import {media, mediaFile, time, thumb} from './views.js?v=129';
+import {media, mediaFile, time, thumb} from './views.js?v=141';
 const audio = document.querySelector('#audio');
 let track=null, mode='source', gainNode=null, context=null, onMode=()=>{}, warning=()=>{};
 const $=id=>document.getElementById(id);
