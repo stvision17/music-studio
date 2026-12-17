@@ -49,3 +49,27 @@ def test_old_profiles_keep_legacy_bars_and_signature():
     assert provenance(t, 'shorts', changed) != provenance(t, 'shorts')
     with pytest.raises(Exception):
         VideoProfile(visualizer_bars=100)
+
+
+def test_auto_scale_moves_every_bar_and_skips_subsonic():
+    from studio.visuals import auto_levels
+    rng = np.random.default_rng(1)
+    t = np.arange(48000*6)/48000
+    wave = rng.normal(0, .05, len(t))*(1.05+np.sin(2*np.pi*.8*t))           # 모든 대역이 함께 커졌다 작아지는 소리
+    a = np.vstack([wave, wave]).astype(np.float32)
+    frames = np.array([auto_levels(a, s, 30, 24) for s in np.arange(.5, 5.5, .1)])
+    assert frames.shape[1] == 24 and frames.min() >= 0 and frames.max() <= 1
+    np.testing.assert_allclose(frames, frames[:, ::-1])                     # 좌우 대칭
+    assert (frames[:, 12:].max(axis=0)-frames[:, 12:].min(axis=0)).min() > .3  # 가운데부터 끝까지 모든 막대가 움직인다
+    assert np.all(auto_levels(np.zeros_like(a), 1, 30, 24) == 0)
+    s = VideoSettings(visualizer='columns', visualizer_bars=24, visualizer_scale='auto', fps=30)
+    assert len(visualizer_paths(a, 1., s, 1920, 1080)) == 24
+
+
+def test_auto_scale_marks_only_bar_videos_changed():
+    p = profile({'name': 'x', 'video_profiles': {}}, 'lyric').model_dump()
+    t = {'name': 'x', 'video_profiles': {'lyric': p}}
+    for viz, changes in (('columns', True), ('bars', True), ('wave', False), ('none', False)):
+        a, b = {**p, 'visualizer': viz, 'visualizer_scale': 'auto'}, {**p, 'visualizer': viz, 'visualizer_scale': 'db'}
+        assert (provenance(t, 'lyric', a) != provenance(t, 'lyric', b)) == changes
+    assert render_settings({'name': 'x'}, 'lyric', p).visualizer_scale == 'auto'

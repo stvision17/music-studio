@@ -1,5 +1,5 @@
 // bitwize로 한 번에 완성: 팝업 HTML(순수 함수). 곡의 작업 상태와 bitwize_candidate만 보고 그린다.
-import {esc,media,time} from './views.js';
+import {esc,media,time} from './views.js?v=123';
 export const ISSUE_KO={muddy_low_mids:'저중역이 탁함',harsh_highmids:'고중역이 날카로움',already_dark:'어두운 편',elevated_noise_floor:'잡음 바닥이 높음',clicks_detected:'클릭 있음',sub_rumble:'초저역 울림',empty_audio:'소리 없음'};
 export const CHECK_KO={format:'파일 형식',mono:'모노 호환',phase:'위상',clipping:'클리핑',truepeak:'최고치(True Peak)',clicks:'클릭',silence:'앞뒤 무음',spectral:'주파수 균형'};
 export const VERDICT_KO={PASS:'통과',WARN:'경고',FAIL:'실패'};

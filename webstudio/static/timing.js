@@ -1,5 +1,5 @@
-import {esc} from './views.js';
-import {playAudio} from './player.js';
+import {esc} from './views.js?v=123';
+import {playAudio} from './player.js?v=123';
 
 const stamp = '\\d{1,3}:\\d{2}:\\d{2}[,.]\\d{1,3}';
 const timingLine = new RegExp(`^\\s*(${stamp})\\s*(?:-->|,)\\s*(${stamp})\\s*$`);
@@ -106,7 +106,7 @@ export function mountTiming(track, {persist, notify}) {
     const srt = record.srt || '';
     if (srt !== base.srt || !base.ids.length) {
       try { cues = readSrt(srt); parseError = ''; }
-      catch (error) { cues = []; parseError = error.message; raw.closest('details').open = true; }
+      catch (error) { cues = []; if (!parseError) root.querySelector('[data-sub="lyrics:srt"]')?.click(); parseError = error.message; }
       undo = [];
       selected = cues.find(item => item.start <= position() && position() < item.end)?.id || cues[0]?.id || null;
     }

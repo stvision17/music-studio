@@ -143,6 +143,7 @@ class VideoSettings:
     visualizer_width: float = 70.  # percent of the output canvas, centered
     visualizer_bars: int = 48  # bar count for bars/columns (even, 8–64)
     visualizer_fill: float | None = None  # bar width as percent of its slot; None keeps legacy width
+    visualizer_scale: str = 'db'  # 'auto': 40 Hz–16 kHz bands stretched per song and per bar
     visualizer_shadow_size: float = 0.  # output pixels, diagonal offset; zero disables
     visualizer_shadow_color: str = '#000000'
     title: TitleSettings = field(default_factory=TitleSettings)

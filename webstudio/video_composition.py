@@ -114,6 +114,7 @@ def render_settings(item, kind, options):
     settings.visualizer_thickness=px(p.visualizer_thickness)
     settings.visualizer_column_weight=p.visualizer_thickness/100*BASE   # 막대그래프 굵기 비율(FHD 기준 값)
     settings.visualizer_bars, settings.visualizer_fill = p.visualizer_bars, p.visualizer_fill
+    settings.visualizer_scale = p.visualizer_scale
     settings.title.text = (p.title or item['name']) if p.title_show else ''
     settings.title.font_size_pt, settings.title.y = pt(p.title_size), p.title_y
     settings.title.font,settings.title.x=p.title_font,p.title_x

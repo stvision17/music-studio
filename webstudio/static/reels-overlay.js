@@ -1,7 +1,7 @@
 // Instagram 릴스 화면 겹쳐 보기: 미리보기에만 그리고 영상에는 넣지 않는다.
 // 위치는 사용자가 보낸 휴대폰 릴스 화면 캡처 기준(phone-frame.js 좌표). 맨 아래 댓글 입력칸은 영상 밖이라 그리지 않는다.
 // 좌우 가장자리·상태 표시줄은 drawPhoneBase가 한 번만 그린다.
-import { phone, SHOT_W } from './phone-frame.js';
+import { phone, SHOT_W } from './phone-frame.js?v=123';
 
 export function drawReelsOverlay(ctx, w, h, { song = '곡 제목', artist = "hoon's music studio" } = {}) {
   const { X, Y, S, text, clip, line, white } = phone(ctx, w, h);

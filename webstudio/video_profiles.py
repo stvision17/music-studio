@@ -84,6 +84,7 @@ class VideoProfile(BaseModel):
     visualizer_thickness: float = Field(px_pct(4), ge=.05, le=3)
     visualizer_bars: int = Field(48, ge=8, le=64)                 # 막대 수(짝수)
     visualizer_fill: float | None = Field(60, ge=5, le=100)       # 막대 굵기 · 한 칸 대비 %(None: 예전 굵기)
+    visualizer_scale: Literal['db', 'auto'] = 'auto'               # 막대 높이: auto=40Hz~16kHz · 곡마다 막대별 평소 범위를 0~1로, db=예전 한 기준
     title: str = Field('', max_length=160)
     subtitle: str = Field('', max_length=200)
     title_show: bool = True
@@ -192,6 +193,8 @@ def provenance(track, kind, settings=None):
         settings.pop('lyric_highlight_opacity', None)
     if settings.get('visualizer_fill', None) is None:
         settings.pop('visualizer_fill', None)
+    if settings.get('visualizer') not in ('bars', 'columns') or settings.get('visualizer_scale') == 'db':
+        settings.pop('visualizer_scale', None)   # 막대가 아니면 결과가 같다 · db는 예전 지문 그대로
     values = dict(settings=settings, master=track.get('master'),
                   srt=track.get('srt'), image=track.get(kind+'_image') or track.get('image'),
                   cover=track.get('album_cover'), background=track.get('lyric_background'), name=track['name'])

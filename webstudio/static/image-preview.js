@@ -1,7 +1,7 @@
-import {media} from './views.js';
-import {layoutOf,px} from './lyric-layout.js';
-import {drawOverlays,overlayNotes} from './screen-overlay.js';
-import {framingBox,fullImageBox} from './framing.js';
+import {media} from './views.js?v=123';
+import {layoutOf,px} from './lyric-layout.js?v=123';
+import {drawOverlays,overlayNotes} from './screen-overlay.js?v=123';
+import {framingBox,fullImageBox} from './framing.js?v=123';
 
 // Local, still-image composition. No audio decoding, render jobs or video requests.
 const images=new Map();
@@ -132,17 +132,17 @@ export async function drawImagePreview(track,kind,p,lyricIndex=0,motion=null){
       else fill(ctx,base,0,0,w,h);
       ctx.restore();
       ctx.fillStyle=`rgba(0,0,0,${clamp(p.darkness,0,.85,.48)})`;ctx.fillRect(0,0,w,h);
-    }else if(p.background==='fixed')notes.push('고정 배경 이미지를 등록해 주세요.');
+    }else if(p.background==='fixed')notes.push('고정 배경 없음');
     const shade=portrait?ctx.createLinearGradient(0,h*.52,0,h*.72):ctx.createLinearGradient(w*.40,0,w*.60,0);shade.addColorStop(0,'transparent');shade.addColorStop(1,'rgba(0,0,0,.333)');ctx.fillStyle=shade;ctx.fillRect(0,0,w,h);
     if(cover){
       const ratio=p.cover_ratio==='original'?cover.width/cover.height:p.cover_ratio.split(':').map(Number).reduce((a,b)=>a/b);
       const scale=clamp(p.cover_scale,35,150,100)/100,cx=p.cover_x!=null?w*clamp(p.cover_x,0,100,50)/100:w*spec.cover[0],cy=p.cover_y!=null?h*clamp(p.cover_y,0,100,50)/100:h*spec.cover[1];
       ctx.save();ctx.shadowColor='#0009';ctx.shadowBlur=18*factor;ctx.shadowOffsetY=12*factor;
       mark('커버',...contain(ctx,cover,[cx,cy,w*spec.cover[2]*scale,h*spec.cover[3]*scale],ratio));ctx.restore();
-    }else notes.push('앨범 커버를 등록하면 바로 표시됩니다.');
+    }else notes.push('앨범 커버 없음');
   }else if(cover&&kind==='i2mv'&&motion){ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);const a=motion.fullStart?fullImageBox(cover,w/h):framingBox(cover,w/h,motion.frame),b=framingBox(cover,w/h,motion.end||motion.frame),t=(motion.progress||0)/100;ctx.drawImage(cover,...a.map((v,i)=>v+(b[i]-v)*t),0,0,w,h);}
   else if(cover)contain(ctx,cover,[w/2,h/2,w,h]);
-  else notes.push('배경 이미지를 등록하면 바로 표시됩니다.');
+  else notes.push('배경 이미지 없음');
   const legacy=track.legacy_video_settings?.[kind]||{};
   const heading=(s,text,size,x,y)=>{const st=textStyle(track,kind,p,s),layout={lines:[text],size};
     if(st.band){const half=size*(.625+.25);ctx.fillStyle=rgba(st.band_color,st.band_opacity/100);ctx.fillRect(0,y-half,w,half*2);}
@@ -175,7 +175,7 @@ export async function drawImagePreview(track,kind,p,lyricIndex=0,motion=null){
     ctx.restore();
     {const half=textWidth(ctx,current.lines,current.size,p)/2,reach=current.lines.length*current.size*.625+(offsets.length?Math.max(...offsets.map(Math.abs))*gap:0);
      mark('가사',Math.max(low,x-half),Math.max(top,y-reach),Math.min(high,x+half),Math.min(bottom,y+reach));}
-  }else if(p.captions)notes.push('가사를 등록하면 배치도 함께 확인할 수 있습니다.');
+  }else if(p.captions)notes.push('가사 없음');
   if(p.visualizer!=='none'){
     const wave=track.analysis?.waveform||[],width=w*clamp(p.visualizer_width,5,100,70)/100,left=(w-width)/2,y=h*clamp(p.visualizer_y,5,97,92)/100;
     const thickness=Math.max(1,clamp(p.visualizer_thickness,.05,3,.37)*unit),reach=clamp(p.visualizer_height,20,300,100)/100;
@@ -204,7 +204,7 @@ export async function drawImagePreview(track,kind,p,lyricIndex=0,motion=null){
     notes.push(...overlayNotes(boxes));
     drawOverlays(ctx,w,h,{song:p.title||track.name});
   }
-  status.textContent=notes.join(' ')||'이미지와 설정이 바로 반영됩니다.';
+  status.textContent=notes.join(' · ');
   canvas.dataset.state='ready';canvas.dataset.track=track.id;canvas.dataset.profile=kind;
   canvas.dataset.settings=JSON.stringify(p);canvas.dataset.lyric=String(index);
 }

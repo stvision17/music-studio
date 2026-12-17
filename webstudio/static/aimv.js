@@ -1,8 +1,8 @@
 // AI 영상 탭: 씬 구성 컷의 타이밍·확정 이미지로 클립마다 LTX 영상을 만든다.
 // 단계: ① 영상 생성(후보로 쌓임) → ② 확정(나머지 후보 삭제) → ③ SR(1080p 다듬기 → 4K). 가사·제목은 파일 제작에서 얹는다.
-import {esc,time} from './views.js';
-import {videoTabs} from './production.js';
-import {overlayChecks} from './screen-overlay.js';
+import {esc,time} from './views.js?v=123';
+import {videoTabs} from './production.js?v=123';
+import {overlayChecks} from './screen-overlay.js?v=123';
 
 const KINDS=['aimv_prompt','aimv_gen','aimv_sr','aimv_prepare'];
 const inputs={},checks={};let hooks=null;
@@ -20,7 +20,7 @@ function prevKey(clips,i){const p=clips[i-1];if(!p)return null;return p.sr?'sr:'
 
 function comfyBar(o){
   const c=o.comfy||{},busy=o.kinds.length>0;
-  if(!c.running)return `<p class="notice warning">ComfyUI가 꺼져 있습니다. AI 영상은 ComfyUI로만 만듭니다. 영상 단계의 AI 이미지 창이나 씬 구성에서 ComfyUI를 켜 주세요.</p>`;
+  if(!c.running)return `<p class="notice warning">ComfyUI 꺼짐 · 씬 구성에서 켜기</p>`;
   const state=c.loaded==='ltx'?'<b class="aimv-ready">● LTX-2.5 준비 완료</b>':c.loaded?`<b>● 다른 모델(${c.loaded==='qwen'?'Qwen 이미지':c.loaded}) 사용 중</b>`:'<b>● 모델 대기</b>';
   return `<div class="row aimv-comfy"><span>ComfyUI ${state}</span>${c.loaded==='ltx'?'':`<button class="btn small" data-aimv="prepare" ${busy?'disabled':''}>AI 영상 생성 준비 · LTX 올리기</button><small class="hint">${c.loaded?'다른 모델을 내리고 ':''}LTX를 올립니다(1~3분). 바로 생성해도 자동으로 올립니다.</small>`}</div>`;
 }
@@ -58,7 +58,7 @@ function clipBlock(t,o,c,i,clips){
   <div class="aimv-body"><img class="aimv-source" src="${sourceUrl(t,c)}" alt="시작 이미지" loading="lazy" title="씬 구성 확정 이미지${c.part>0?' · 이 조각은 앞 조각의 마지막 프레임에서 시작합니다':''}">
   <div class="aimv-fields"><div class="select-field"><div class="aimv-desc-head"><span>움직임 설명 </span>${c.sr||working?'':`<button class="btn small" data-aimv="prompt" data-clip="${c.id}" ${busy?'disabled':''}>✎ Claude로 프롬프트 쓰기</button>`}</div><textarea data-aimv-desc="${c.id}" rows="2" maxlength="500" aria-label="움직임 설명" ${c.sr?'readonly':''} placeholder="예: 커튼이 바람에 천천히 흔들리고 햇빛이 조금씩 밝아진다. 카메라는 아주 느리게 다가간다.">${esc(desc)}</textarea></div>
   <details class="mv-spec"><summary>프롬프트 · 영어${c.prompt?'':' (없음 · 생성할 때 Claude가 씁니다)'}${c.prompt&&c.prompt_stale&&!c.prompt_edited?' <b class="mv-stale">· 설명이 바뀌어 다음 생성 때 새로 씁니다</b>':''}${c.prompt_edited?' <b>· 직접 고침</b>':''}</summary><textarea data-aimv-prompt="${c.id}" rows="5" maxlength="2000" ${c.sr?'readonly':''}>${esc(prompt)}</textarea>
-  <label class="hint row"><input type="checkbox" data-aimv-people="${c.id}" ${c.people?'checked':''} ${c.sr?'disabled':''}>사람 움직임 허용 (걷기·머리카락 정도 · 립싱크는 만들지 않음)</label></details></div></div>
+  <label class="hint row"><input type="checkbox" data-aimv-people="${c.id}" ${c.people?'checked':''} ${c.sr?'disabled':''}>사람 움직임</label></details></div></div>
   ${media?`<div class="aimv-cands">${media}</div>`:''}
   ${c.error?`<p class="make-missing">⚠ ${esc(c.error)}</p>`:''}
   <div class="row mv-cut-actions">${actions}</div></div>`;
@@ -70,7 +70,7 @@ export function view(t,o){
   ${comfyBar(o)}
   ${!data?`<div class="empty-state small"><p>씬 구성에서 만든 컷의 타이밍과 확정 이미지를 가져와 클립으로 나눕니다. 7.5초가 넘는 컷은 이어지는 조각으로 나눕니다.</p><button class="btn primary" data-aimv="import">씬 구성 컷 가져오기</button><button class="btn" data-action="finish-flow">AI 영상 없이 파일 제작으로</button></div>`
   :`${changed?`<p class="notice warning">씬 구성의 컷 타이밍이나 이미지가 바뀌었습니다. <button class="btn small" data-aimv="import" ${o.kinds.length?'disabled':''}>다시 가져오기</button> </p>`:''}
-  ${t.i2mv_plan&&t.i2mv_plan.mode!=='ai'?'<p class="notice warning">씬 구성을 i2MV(슬라이드) 방식으로 추천받았습니다. 7.5초가 넘는 컷은 앞 조각의 마지막 프레임에서 이어 그리는 조각으로 나뉩니다. 씬 구성에서 영상 방식을 ‘AI 영상’으로 골라 다시 추천받으면 가사 줄에 맞춘 3~7.5초 컷이 됩니다.</p>':''}
+  ${t.i2mv_plan&&t.i2mv_plan.mode!=='ai'?'<p class="notice warning">슬라이드 방식 씬 구성 · 7.5초 넘는 컷은 조각으로 나뉨</p>':''}
   <div class="row aimv-hint-row">${data.clips.some(foldable)?`<button class="btn small mv-fold-all" data-aimv="fold-all">${showDone?'확정한 클립 모두 접기':`확정한 클립 ${data.clips.filter(foldable).length}개 모두 펼치기`}</button>`:''}</div>`}</section>${data?dock(t,o):''}`;
   if(!data)return head;
   return head+(data.aspect==='9:16'?`<div class="spaced">${overlayChecks(false)}</div>`:'')+`<section class="aimv-list ${data.aspect==='9:16'?'aimv-portrait':''}">${data.clips.map((c,i)=>clipBlock(t,o,c,i,data.clips)).join('')}</section>`;

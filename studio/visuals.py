@@ -59,6 +59,43 @@ def spectrum_levels(audio, seconds, fps, bars=48):
     levels = np.clip((10*np.log10(np.maximum(energy, 1e-12))+65)/56, 0, 1)
     return np.concatenate((levels[::-1], levels))
 
+
+AUTO_RANGE = (40, 16000)   # 노래에 거의 없는 초저역·초고역은 막대에서 뺀다
+_AUTO = {}
+
+
+def _band_db(audio, center, edges):
+    start, end = center-WINDOW//2, center+WINDOW//2
+    chunk = audio[:, max(0, start):max(0, min(audio.shape[1], end))]
+    if not chunk.size:
+        return np.full(len(edges)-1, -120.)
+    chunk = chunk-chunk.mean(axis=1, keepdims=True)
+    chunk = np.pad(chunk, ((0, 0), (max(0, -start), max(0, end-audio.shape[1]))))[:, :WINDOW]
+    power = np.mean(np.abs(np.fft.rfft(chunk*HANN, axis=1))**2, axis=0)*POWER_SCALE
+    return 10*np.log10(np.maximum([power[a:b].sum() for a, b in zip(edges[:-1], edges[1:])], 1e-12))
+
+
+def auto_levels(audio, seconds, fps, bars=48):
+    """40 Hz–16 kHz 로그 대역. 곡 전체에서 막대마다 평소 범위(하위 10%~상위 97%)를 재서 0~1로 펼쳐
+    가운데(저음)부터 끝(고음)까지 모든 막대가 고르게 움직인다. 저음이 가운데, 고음이 바깥."""
+    half = max(1, bars//2)
+    if audio is None or audio.size == 0:
+        return np.zeros(2*half)
+    key = (id(audio), audio.shape, half)
+    if key not in _AUTO:
+        edges = np.rint(np.geomspace(*AUTO_RANGE, half+1)*WINDOW/RATE).astype(int)
+        for i in range(1, len(edges)):
+            edges[i] = max(edges[i], edges[i-1]+1)
+        song = np.array([_band_db(audio, c, edges) for c in range(0, audio.shape[1], RATE//10)])
+        _AUTO.clear()   # 한 번에 한 곡만 기억(렌더 중 같은 배열을 다시 씀)
+        _AUTO[key] = (edges, np.percentile(song, 10, axis=0), np.percentile(song, 97, axis=0))
+    edges, low, high = _AUTO[key]
+    frame = max(0, math.floor(seconds*fps+1e-6))
+    db = _band_db(audio, round(frame*RATE/fps), edges)
+    levels = np.clip((db-low)/np.maximum(high-low, 6.), 0, 1)
+    levels[db < -90] = 0   # 무음은 막대 없음
+    return np.concatenate((levels[::-1], levels))
+
 # Keep RGB composition until the final, explicit conversion to limited-range HD.
 RGB_TO_VIDEO = 'scale=in_range=full:out_range=tv:out_color_matrix=bt709,format=yuv420p'
 VIDEO_COLOR_ARGS = ['-color_range', 'tv', '-colorspace', 'bt709',
@@ -108,7 +145,7 @@ def visualizer_paths(audio, seconds, settings, width, height):
     reach = max(.2, min(3., float(getattr(settings, 'visualizer_height', 1.) or 1.)))   # 막대 높이 최대 배율
     if settings.visualizer in ('bars', 'columns'):
         count = bar_count(settings)
-        levels = spectrum_levels(audio, seconds, settings.fps, count)
+        levels = (auto_levels if getattr(settings, 'visualizer_scale', 'db') == 'auto' else spectrum_levels)(audio, seconds, settings.fps, count)
         result = []
         columns = settings.visualizer == 'columns'
         cell = span/count

@@ -1,10 +1,10 @@
 // 세로(9:16) 화면 겹쳐 보기: Instagram 릴스 · YouTube Shorts 앱 화면을 미리보기 위에만 그린다.
 // 보기 전용이다. 영상 설정·저장값·영상 지문(provenance)과 무관하고, '릴스 배치'(lyric_layout)와도 서로 읽지 않는다.
 // 켜고 끈 상태는 브라우저에 기억하고, 바꾸면 'screen-overlay' 이벤트로 열린 미리보기들이 다시 그린다.
-import { layoutOf } from './lyric-layout.js';
-import { drawPhoneBase } from './phone-frame.js';
-import { drawReelsOverlay } from './reels-overlay.js';
-import { drawShortsOverlay, SHORTS_ZONES } from './shorts-overlay.js';
+import { layoutOf } from './lyric-layout.js?v=123';
+import { drawPhoneBase } from './phone-frame.js?v=123';
+import { drawReelsOverlay } from './reels-overlay.js?v=123';
+import { drawShortsOverlay, SHORTS_ZONES } from './shorts-overlay.js?v=123';
 
 export const OVERLAYS = {
   instagram: { label: 'Instagram 릴스', name: '릴스', draw: drawReelsOverlay, zones: () => layoutOf('9:16', 'reels').zones || [] },
@@ -55,7 +55,7 @@ export function overlayNotes(boxes) {
   for (const key of activeOverlays()) {
     const zones = OVERLAYS[key].zones();
     const hit = boxes.filter(({ box }) => zones.some(z => box[0] < z.box[2] && box[2] > z.box[0] && box[1] < z.box[3] && box[3] > z.box[1])).map(b => b.name);
-    if (hit.length) notes.push(`${[...new Set(hit)].join('·')}이(가) ${OVERLAYS[key].name} 버튼·설명과 겹칠 수 있습니다.`);
+    if (hit.length) notes.push(`⚠ ${[...new Set(hit)].join('·')} · ${OVERLAYS[key].name} 겹침`);
   }
   return notes;
 }

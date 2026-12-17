@@ -1,7 +1,7 @@
-import {esc,media,time,flowStage,isDone,subTabs,pane,pageBar} from './views.js';
-import {previewLyrics,textStyle,STYLE_KEYS} from './image-preview.js';
-import {lyricPreset,adaptProfile,layoutOf,placement,toPct,pt,px,sizeKeys} from './lyric-layout.js';
-import {overlayChecks,fullFrame} from './screen-overlay.js';
+import {esc,media,time,flowStage,isDone,subTabs,pane,pageBar} from './views.js?v=123';
+import {previewLyrics,textStyle,STYLE_KEYS} from './image-preview.js?v=123';
+import {lyricPreset,adaptProfile,layoutOf,placement,toPct,pt,px,sizeKeys} from './lyric-layout.js?v=123';
+import {overlayChecks,fullFrame} from './screen-overlay.js?v=123';
 export {lyricPreset,adaptProfile,placement,toPct};
 const fontList=await fetch('/api/video-fonts').then(r=>r.ok?r.json():{}).catch(()=>({}));
 const fontNames=fontList.fonts||[],usedFonts=fontList.used||[];
@@ -20,16 +20,16 @@ const fontField=(key,label,value)=>`<label class="select-field">${label}<select 
 export const profileDefaults={aspect:'9:16',resolution:'fhd',background:'mirror',cover_ratio:'1:1',size_unit:'pct',font:'hoonsGotic',font_size:pt(36),font_color:'#FFFFFF',bold:true,outline:px(2),outline_color:'#101018',shadow:px(2),shadow_color:'#000000',lyric_y:79,lines:1,neighbors:'current',captions:true,visualizer:'bars',visualizer_color:'#B8F4D2',visualizer_y:92,visualizer_shadow:px(4),visualizer_shadow_color:'#000000',visualizer_roundness:70,visualizer_width:70,layout_version:2,lyric_auto_layout:true,lyric_layout:'default',lyric_highlight:false,lyric_highlight_color:'',lyric_highlight_opacity:50,italic:false,lyric_x:null,lyric_fx_all:false,lyric_fx_current:true,visualizer_height:100,...Object.fromEntries(['title','subtitle'].flatMap(s=>Object.entries({color:null,bold:null,italic:false,outline:null,outline_color:null,shadow:null,shadow_color:null,band:false,band_color:'',band_opacity:50}).map(([k,v])=>[s+'_'+k,v]))),title:'',subtitle:'',title_show:true,subtitle_show:true,title_size:pt(38),title_y:10,title_x:50,title_font:'hoonsGotic SemiBold',subtitle_font:'Segoe UI',subtitle_size:pt(24),subtitle_x:50,subtitle_y:19,visualizer_thickness:px(4),visualizer_bars:48,visualizer_fill:60,clip_start:0,clip_duration:60,blur:10,darkness:.05,cover_scale:80,cover_x:null,cover_y:null};
 export const kindNames={shorts:'쇼츠',playlist:'플레이리스트',lyric:'리릭 비디오',i2mv:'i2MV'};
 // 영상 형식 탭. 'AI 영상'은 i2MV 컷으로 클립 영상을 만드는 탭(설정은 i2MV와 같이 씀)
-export function videoTabs(kind,fnTabs=''){const tab=(key,name)=>`<button data-video-kind="${key}" class="${key===kind?'active':''}" aria-pressed="${key===kind}">${name}</button>`;
+export function videoTabs(kind,side=''){const tab=(key,name)=>`<button data-video-kind="${key}" class="${key===kind?'active':''}" aria-pressed="${key===kind}">${name}</button>`;
   // 결과물(곡 하나로 바로 만드는 영상)과 뮤직비디오(씬 구성 → AI 영상 순서로 만드는 작업)를 나눠 묶는다
-  return `<div class="page-bar sub video-bar"><div class="video-tabs"><span class="tab-group" role="group" aria-label="영상 결과물"><span class="tab-group-label">영상</span>${tab('shorts','쇼츠')}${tab('playlist','플레이리스트')}${tab('lyric','리릭 비디오')}</span><span class="tab-sep" aria-hidden="true"></span><span class="tab-group" role="group" aria-label="뮤직비디오 만들기"><span class="tab-group-label">뮤직비디오</span>${tab('i2mv','씬 구성')}<span class="tab-flow" aria-hidden="true">›</span>${tab('aimv','AI 영상')}</span></div>${fnTabs?`<span class="tab-sep" aria-hidden="true"></span>${fnTabs}`:''}</div>`;}
+  return `<div class="page-bar sub video-bar"><div class="video-tabs"><span class="tab-group" role="group" aria-label="영상 결과물"><span class="tab-group-label">영상</span>${tab('shorts','쇼츠')}${tab('playlist','플레이리스트')}${tab('lyric','리릭 비디오')}</span><span class="tab-sep" aria-hidden="true"></span><span class="tab-group" role="group" aria-label="뮤직비디오 만들기"><span class="tab-group-label">뮤직비디오</span>${tab('i2mv','씬 구성')}<span class="tab-flow" aria-hidden="true">›</span>${tab('aimv','AI 영상')}</span></div>${side?`<div class="page-bar-side">${side}</div>`:''}</div>`;}
 // 곡에 저장된 설정이 없으면 Instagram 기본값 칸을 그 곡의 설정처럼 쓴다(서버 profile()과 같은 규칙)
 export function getProfile(t,kind){const own=t.video_profiles?.[kind],raw=own&&Object.keys(own).length?own:slots.presets?.instagram?.[kind],saved=raw&&Object.keys(raw).length?{visualizer_fill:null,...toPct(raw)}:{},legacy=t.legacy_video_settings?.[kind]||{},preserved={};for(const [old,key] of Object.entries({visualizer_width:'visualizer_width',visualizer_shadow_size:'visualizer_shadow',visualizer_shadow_color:'visualizer_shadow_color',visualizer_thickness:'visualizer_thickness'})){if(legacy[old]!=null)preserved[key]=legacy[old];}for(const section of ['title','subtitle'])for(const [old,key] of Object.entries({font:section+'_font',x:section+'_x',y:section+'_y',font_size_pt:section+'_size'})){if(legacy[section]?.[old]!=null)preserved[key]=legacy[section][old];}const legacyPct=toPct(preserved);delete legacyPct.size_unit;const p={...profileDefaults,...legacyPct,...(kind==='shorts'?{aspect:'9:16',font_size:pt(44),clip_duration:180}:{}),...saved};if(kind==='lyric'&&saved.layout_version!==2)Object.assign(p,lyricPreset(p.aspect));return adaptProfile(p,kind);}
 
 const option=(key,label,values,p)=>`<label class="select-field">${label}<select data-video="${key}">${values.map(([v,l])=>`<option value="${esc(v)}" ${String(p[key])===v?'selected':''}>${esc(l)}</option>`).join('')}</select></label>`;
 const number=(key,label,min,max,step,p,v=p[key],hold='')=>`<label class="select-field">${label}<input type="number" data-video="${key}" min="${min}" max="${max}" step="${step}" value="${v==null||v===''?'':sizeKeys.includes(key)?+Number(v).toFixed(2):v}"${hold?` placeholder="${hold}" data-nullable`:''}></label>`;
 // 막대 굵기: 한 칸 대비 %. 비워 두면 예전 굵기(화면 기준 선 두께)를 그대로 쓴다.
-const fillField=p=>`<label class="select-field">막대 굵기 · 칸 대비 %<input type="number" data-video="visualizer_fill" min="5" max="100" step="5" value="${p.visualizer_fill??''}" placeholder="예전 굵기"></label>`;
+const fillField=p=>`<label class="select-field">막대 굵기 %<input type="number" data-video="visualizer_fill" min="5" max="100" step="5" value="${p.visualizer_fill??''}" placeholder="예전 굵기"></label>`;
 const color=(key,label,p,v=p[key])=>`<label class="select-field color-field">${label}<input type="color" data-video="${key}" value="${v}"></label>`;
 // 현재 구절 음영: 색(비우면 글자색의 보색)과 불투명도
 const check=(key,label,p,v=p[key])=>`<label class="hint row"><input type="checkbox" data-video="${key}" ${v?'checked':''}>${label}</label>`;
@@ -37,31 +37,28 @@ const check=(key,label,p,v=p[key])=>`<label class="hint row"><input type="checkb
 function styleFields(t,kind,p,s){
   const k=STYLE_KEYS[s],e=textStyle(t,kind,p,s),lyric=s==='lyric',spec=layoutOf(p.aspect,kind==='lyric'?p.lyric_layout:'default');
   const size=s==='subtitle'?[.5,15]:[1,15],yRange=lyric?(kind==='lyric'?[spec.captions[1]+3,spec.captions[3]-3]:[15,92]):s==='title'?[3,95]:[0,100];
-  const xHold=lyric?(kind==='lyric'?'가사 영역 가운데':'가운데'):'';
-  const hold=key=>lyric?'':'예전 설정';
-  return `<div class="video-fields style-fields">${fontField(k.font,'폰트',e.font)}${number(k.size,'글자 크기 · 화면 %',size[0],size[1],.01,p,e.size)}${color(k.color,'글자 색상',p,e.font_color)}`
-    +`<div class="style-checks">${check(k.bold,'굵게',p,e.bold)}${check(k.italic,'기울임',p,e.italic)}</div>`
-    +`${number(k.outline,'테두리 두께 · 화면 %',0,1,.01,p,e.outline,hold())}${color(k.outline_color,'테두리 색상',p,e.outline_color)}${number(k.shadow,'그림자 두께 · 화면 %',0,1.5,.01,p,e.shadow,hold())}${color(k.shadow_color,'그림자 색상',p,e.shadow_color)}</div>`
-    +`<div class="row spaced">${check(k.band,'줄 음영',p,e.band)}</div>${e.band?`<div class="video-fields band-fields"><label class="select-field color-field">음영 색${e.band_auto?' · 보색 자동':''}<input type="color" data-video="${k.band_color}" value="${e.band_color}"></label><label class="select-field">음영 불투명도 · ${Math.round(e.band_opacity)}%<input type="range" data-video="${k.band_opacity}" min="0" max="100" step="5" value="${e.band_opacity}"></label><button class="text-link" data-action="band-auto" data-key="${k.band_color}">보색으로</button></div>`:''}`
-    +`<div class="video-fields spaced">${number(k.x,'가로 위치 · %',0,100,1,p,e.x??(lyric?'':50),xHold)}${number(k.y,'세로 위치 · %',yRange[0],yRange[1],1,p,e.y)}</div>`;
+  const xHold=lyric?(kind==='lyric'?'자동':'가운데'):'',hold=lyric?'':'예전 값';
+  return `<div class="video-fields style-fields">${fontField(k.font,'폰트',e.font)}${number(k.size,'크기 %',size[0],size[1],.01,p,e.size)}${color(k.color,'색',p,e.font_color)}`
+    +`${number(k.outline,'테두리 %',0,1,.01,p,e.outline,hold)}${color(k.outline_color,'테두리 색',p,e.outline_color)}${number(k.shadow,'그림자 %',0,1.5,.01,p,e.shadow,hold)}${color(k.shadow_color,'그림자 색',p,e.shadow_color)}`
+    +`${number(k.x,'가로 %',0,100,1,p,e.x??(lyric?'':50),xHold)}${number(k.y,'세로 %',yRange[0],yRange[1],1,p,e.y)}`
+    +`<div class="style-checks">${check(k.bold,'굵게',p,e.bold)}${check(k.italic,'기울임',p,e.italic)}${check(k.band,'줄 음영',p,e.band)}</div>`
+    +(e.band?`<label class="select-field color-field">음영 색<input type="color" data-video="${k.band_color}" value="${e.band_color}" title="${e.band_auto?'보색 자동':''}"></label><label class="select-field">음영 ${Math.round(e.band_opacity)}%<input type="range" data-video="${k.band_opacity}" min="0" max="100" step="5" value="${e.band_opacity}"></label><button class="btn small" data-action="band-auto" data-key="${k.band_color}">보색</button>`:'')+`</div>`;
 }
-function asset(t,key,title,description){return `<div class="video-asset"><button class="asset-picture" data-asset="${key}" aria-label="${title}">${t[key]?`<img src="${media(t,key)}" alt="${title}">`:'<span>＋</span>'}</button><h3>${title}</h3><small>${description}</small><small class="hint asset-drop-hint">끌어 놓기 · 마우스를 올리고 Ctrl+V</small><button class="text-link" data-asset="${key}">${t[key]?'이미지 변경':'이미지 등록'}</button>${t[key]?`<button class="text-link" data-crop="${key}">비율 · 확대 · 위치 조정</button>`:''}</div>`;}
+function asset(t,key,title){return `<div class="video-asset" title="${title} · 끌어 놓기 · 마우스를 올리고 Ctrl+V"><button class="asset-picture" data-asset="${key}" aria-label="${title} ${t[key]?'변경':'등록'}">${t[key]?`<img src="${media(t,key)}" alt="${title}">`:'<span>＋</span>'}</button><div class="row asset-links"><b>${title}</b>${t[key]?`<button class="text-link" data-crop="${key}">위치 조정</button>`:''}</div></div>`;}
 // 쇼츠 배포 기준 (YouTube 공식: 3분 이하 + 세로/정사각이면 Shorts, 1분 초과 Shorts는 저작권 클레임 시 전 세계 차단)
 export function shortsWarnings(t,p){
   const duration=t.analysis?.duration||0,start=Math.min(p.clip_start,duration),length=Math.max(0,Math.min(p.clip_duration,duration-start)),out=[];
-  if(p.aspect!=='9:16')out.push('가로형(16:9)은 YouTube Shorts로 분류되지 않습니다. 쇼츠는 9:16 세로로 만드세요.');
-  if(length>60)out.push({info:true,text:`${Math.round(length)}초 쇼츠 · 1분을 넘는 Shorts는 저작권(Content ID) 클레임이 걸리면 전 세계에서 차단됩니다(YouTube 공식). 음원 유통사를 통해 Content ID에 등록한 곡이면 60초 하이라이트가 안전합니다.`});
-  if(duration>180&&p.clip_duration>=180)out.push(`곡이 3분(${time(duration)})을 넘어 앞 180초만 사용합니다. 하이라이트 추천으로 구간을 고를 수도 있습니다.`);
-  if(p.clip_start>=duration-1&&duration)out.push('시작 위치가 곡 끝에 너무 가깝습니다.');
-  if(p.resolution!=='fhd')out.push('릴스·틱톡은 일반적으로 1080×1920을 권장합니다(비공식 기준).');
+  if(p.aspect!=='9:16')out.push('16:9는 Shorts 아님|가로형(16:9)은 YouTube Shorts로 분류되지 않습니다. 쇼츠는 9:16 세로로 만드세요.');
+  if(length>60)out.push({info:true,text:`1분 초과 · Content ID 주의|${Math.round(length)}초 쇼츠 · 1분을 넘는 Shorts는 저작권(Content ID) 클레임이 걸리면 전 세계에서 차단됩니다(YouTube 공식). 음원 유통사를 통해 Content ID에 등록한 곡이면 60초 하이라이트가 안전합니다.`});
+  if(duration>180&&p.clip_duration>=180)out.push(`앞 180초만|곡이 3분(${time(duration)})을 넘어 앞 180초만 사용합니다. 하이라이트 추천으로 구간을 고를 수도 있습니다.`);
+  if(p.clip_start>=duration-1&&duration)out.push('시작이 곡 끝|시작 위치가 곡 끝에 너무 가깝습니다.');
+  if(p.resolution!=='fhd')out.push('720p|릴스·틱톡은 일반적으로 1080×1920을 권장합니다(비공식 기준).');
   return out;
 }
 function shortsGuide(t,p){
   const duration=t.analysis?.duration||0,start=Math.min(p.clip_start,duration),length=Math.max(0,Math.min(p.clip_duration,duration-start)),warnings=shortsWarnings(t,p);
-  return `<div class="preset-row spaced"><span class="hint">배포 프리셋</span><button class="btn small" data-action="shorts-full">곡 전체 · 3분 이내</button><button class="btn small" data-action="shorts-highlight">60초 하이라이트 추천</button></div>
-  <div class="video-fields spaced">${number('clip_start','시작 위치 · 초',0,Math.max(0,duration-1),.1,p)}${number('clip_duration','길이 · 초 (최대 180)',1,180,1,p)}</div>
-  <p class="hint spaced">실제 구간 <strong>${time(start)} ~ ${time(start+length)}</strong> · ${Math.round(length)}초${start>0||start+length<duration-.05?' · 잘린 부분에 짧은 페이드 적용':' · 곡 전체'}</p>
-  ${warnings.map(w=>typeof w==='string'?`<div class="notice warning">${esc(w)}</div>`:`<div class="notice">${esc(w.text)}</div>`).join('')}`;
+  return `${number('clip_start','시작 초',0,Math.max(0,duration-1),.1,p)}${number('clip_duration','길이 초',1,180,1,p)}<div class="field-note"><b>${time(start)}~${time(start+length)}</b> · ${Math.round(length)}초</div><div class="field-actions"><button class="btn small" data-action="shorts-full">곡 전체</button><button class="btn small" data-action="shorts-highlight">60초 하이라이트</button></div>
+  ${warnings.length?`<div class="warn-chips">${warnings.map(w=>{const [label,text]=(typeof w==='string'?w:w.text).split('|');return `<button type="button" class="warn-chip ${typeof w==='string'?'':'info'}" title="${esc(text)}" data-say="${esc(text)}">${typeof w==='string'?'⚠':'ⓘ'} ${esc(label)}</button>`;}).join('')}</div>`:''}`;
 }
 // ---------- 화풍 고르기: 참고 이미지를 쓰면 숨긴다 → 실사·애니·일러스트 → 스타일(예시 타일) → 실사면 인물/배경 ----------
 const STYLE_ALIASES={anime:'anime_film',cinematic:'photo_cinematic',film:'photo_instant'};
@@ -87,8 +84,8 @@ export function stylePicker(s,t,{style,focus='scene',useReference},prefix){
 export const engineNames={codex:'Codex',comfy:'ComfyUI',claude:'Claude'};
 // 생성 시점에 어떤 엔진인지 보이도록: 엔진 선택 버튼 + 엔진별 안내 + 후보·그림마다 엔진 표시
 export function engineInfo(s,engine,scene=false){
-  if(engine==='comfy'){const c=s.comfy||{};return !c.model?`ComfyUI 워크플로(${c.workflow||'Qwen'})의 모델 파일을 찾을 수 없습니다.`:`ComfyUI · ${c.model_name||'Qwen Image 2.1 Turbo'} · 이 PC의 GPU로 한 장에 30초 안팎. Claude가 ${scene?'설명을 영어 지시문으로 옮기고':'가사를 읽고 영어 지시문을 쓰고'}, ComfyUI가 그립니다. 참고 이미지는 화풍(색감·질감·빛)만 글로 옮겨 따르고, 그림 속 인물·구도는 따르지 않습니다.`;}
-  return !s.codex?'Codex CLI를 찾을 수 없어 그릴 수 없습니다.':`Codex · ${s.codex_model||''} · 내장 이미지 생성. ${scene?'설명을 명세로 정리해':'가사를 읽고 명세를 써서'} 그립니다. 한 장에 1~3분, GPU는 쓰지 않으며 Codex 계정 사용량에서 차감됩니다.`;
+  if(engine==='comfy'){const c=s.comfy||{};return !c.model?`ComfyUI 모델 파일 없음(${c.workflow||'Qwen'})`:`ComfyUI · ${c.model_name||'Qwen Image 2.1 Turbo'} · 이 PC GPU`;}
+  return !s.codex?'Codex CLI 없음':`Codex · ${s.codex_model||''}`;
 }
 // 그림 엔진은 ComfyUI 가동 여부로 정해진다: 가동 중 → ComfyUI만, 꺼짐 → Codex만, 켜는·끄는 중 → 잠시 둘 다 멈춤
 export function activeEngine(c){return !c?'codex':c.state==='running'?'comfy':c.state==='stopped'?'codex':null;}
@@ -96,13 +93,13 @@ export function engineReady(s,engine){return engine==='comfy'?!!s.comfy?.model:e
 export function engineBar(c,drawing=false){
   if(!c)return '<div class="engine-bar codex" role="status"><span class="engine-dot"></span><div><b>✧ Codex로 그립니다</b><small>ComfyUI 생성은 꺼져 있습니다.</small></div></div>';
   const rows={
-    running:['comfy','◎ ComfyUI 가동 중 · ComfyUI로 그립니다','Codex 생성은 꺼져 있습니다. Codex로 그리려면 ComfyUI를 종료하세요.','<button class="btn small" data-comfy="stop">■ ComfyUI 종료</button>'],
-    stopped:['codex','✧ Codex로 그립니다 · ComfyUI 꺼짐','ComfyUI를 가동하면 이 PC의 GPU(Qwen Image 2.1)로 그리고, 그동안 Codex 생성은 꺼집니다.','<button class="btn small comfy-start" data-comfy="start">▶ ComfyUI 가동</button>'],
-    starting:['busy','ComfyUI 시작 중…','백그라운드에서 켜고 있습니다(보통 10초~1분). 켜지면 ComfyUI로 그릴 수 있습니다.','<button class="btn small" disabled>시작 중…</button>'],
-    stopping:['busy','ComfyUI 종료 중…','끝나면 Codex로 그릴 수 있습니다.','<button class="btn small" disabled>종료 중…</button>']};
+    running:['comfy','◎ ComfyUI 가동 중 · ComfyUI로 그립니다','','<button class="btn small" data-comfy="stop">■ ComfyUI 종료</button>'],
+    stopped:['codex','✧ Codex로 그립니다 · ComfyUI 꺼짐','','<button class="btn small comfy-start" data-comfy="start">▶ ComfyUI 가동</button>'],
+    starting:['busy','ComfyUI 시작 중…','','<button class="btn small" disabled>시작 중…</button>'],
+    stopping:['busy','ComfyUI 종료 중…','','<button class="btn small" disabled>종료 중…</button>']};
   let [cls,title,sub,button]=rows[c.state]||rows.stopped;
   // 그림 작업 중에는 엔진이 바뀌지 않도록 가동·종료를 막는다(서버도 같은 규칙).
-  if(drawing&&['running','stopped'].includes(c.state)){button=button.replace('<button ','<button disabled title="그림 작업이 끝난 뒤 누를 수 있습니다" ');sub+=' 지금은 그림 작업이 진행 중이라 끝난 뒤 바꿀 수 있습니다.';}
+  if(drawing&&['running','stopped'].includes(c.state)){button=button.replace('<button ','<button disabled title="그림 작업이 끝난 뒤 누를 수 있습니다" ');}
   return `<div class="engine-bar ${cls}" role="status"><span class="engine-dot"></span><div><b>${title}</b><small>${sub}${c.error?` · ⚠ ${esc(c.error)}`:''}</small></div>${button}</div>`;
 }
 const aiTargets={shorts:[['shorts_image','쇼츠 배경']],playlist:[['playlist_image','플레이리스트 배경']],lyric:[['album_cover','앨범 커버 · 1:1'],['lyric_background','고정 배경']],i2mv:[['i2mv_scene','i2MV 장면']]};
@@ -158,44 +155,58 @@ function fullPortrait(c){return fullFrame(c.target)&&Array.isArray(c.size)&&c.si
 // 이미지 미리보기 카드(쇼츠·플레이리스트·리릭은 오른쪽 열, i2MV는 가사 스타일·제목 설정 옆)
 // 화면 가림 피하기: 세로 화면에서 릴스 버튼·설명 자리를 비우는 배치
 // 앨범 커버 가운데 위치: 비워 두면 지금 배치의 자리(흐린 숫자)를 따른다
-function coverFields(p){const spec=layoutOf(p.aspect,p.lyric_layout),at=v=>String(+(v*100).toFixed(1));return `${number('cover_x','커버 가로 위치 · %',0,100,.5,p,p.cover_x,at(spec.cover[0]))}${number('cover_y','커버 세로 위치 · %',0,100,.5,p,p.cover_y,at(spec.cover[1]))}`;}
+function coverFields(p){const spec=layoutOf(p.aspect,p.lyric_layout),at=v=>String(+(v*100).toFixed(1));return `${number('cover_x','커버 가로 %',0,100,.5,p,p.cover_x,at(spec.cover[0]))}${number('cover_y','커버 세로 %',0,100,.5,p,p.cover_y,at(spec.cover[1]))}`;}
 // 기본값 칸: 공통(형식별 예전 기본값) + 플랫폼별(YouTube·Instagram·TikTok). 저장한 칸은 서버(작업 공간)에 남는다
 export const PLATFORMS=[['common','공통'],['youtube','YouTube'],['instagram','Instagram'],['tiktok','TikTok']];
 export const slots={common:{},presets:{}},slotPick={value:'instagram'};
 export function syncSlots(state){slots.common=state.video_defaults||{};slots.presets=state.video_presets||{};}
 export const slotName=platform=>PLATFORMS.find(([k])=>k===platform)?.[1]||platform;
 export const slotValue=(kind,platform,sub)=>{const s=(platform==='common'?slots.common:slots.presets[platform])||{};return kind==='lyric'&&sub?.trim()&&s.lyric_subtitle||s[kind];};
-function slotControls(kind){return `<label class="select-field inline-slot">기본값 칸<select id="defaultSlot">${PLATFORMS.map(([k,name])=>`<option value="${k}" ${slotPick.value===k?'selected':''}>${name} ${kindNames[kind]} · ${slotValue(kind,k)?'저장됨':'비어 있음'}</option>`).join('')}</select></label><button class="btn" data-action="video-default-set" title="지금 화면의 설정(제목·부제 글자와 쇼츠 구간 제외)을 고른 칸에 저장합니다">기본값 저장</button><button class="btn" data-action="video-default-apply" title="고른 칸에 저장해 둔 기본값을 이 곡 설정 화면에 채웁니다">기본값 불러오기</button>`;}
-function reelsFields(p){const portrait=p.aspect==='9:16';return `<div class="video-fields spaced"><label class="select-field">화면 가림 피하기<select data-video="lyric_layout" ${portrait?'':'disabled'}><option value="default" ${p.lyric_layout!=='reels'?'selected':''}>사용 안 함 · 기본 배치</option><option value="reels" ${p.lyric_layout==='reels'&&portrait?'selected':''}>Instagram 릴스 · 버튼·설명 자리 비우기</option></select></label></div>`;}
-function previewCard(t,kind,ratio,cues,previewIndex,p){return `<section class="card"><div class="section-title"><h3>이미지 미리보기</h3><span class="pill">즉시 반영</span></div>${p?.aspect==='9:16'?overlayChecks():''}<div class="render-preview" style="aspect-ratio:${ratio}"><canvas id="imagePreview" role="img" aria-label="${kindNames[kind]} 이미지 배치 미리보기"></canvas></div><p id="imagePreviewStatus" class="hint spaced" role="status"></p><label class="select-field spaced">미리볼 가사<select id="previewLyric" ${!cues.length?'disabled':''}>${cues.length?cues.map((line,i)=>`<option value="${i}" ${i===previewIndex?'selected':''}>${i+1}. ${esc(line.replace(/\n/g,' ').slice(0,55))}</option>`).join(''):'<option>가사를 등록해 주세요</option>'}</select></label>${aiTargets[kind]&&kind!=='i2mv'?`<button class="btn wide spaced" data-action="ai-open">✧ AI 이미지 만들기${(t.ai_images||[]).length?` <span class="hint">후보 ${(t.ai_images||[]).length}</span>`:''}</button>`:''}</section>`;}
+// 설정 불러오기 창: 다른 곡의 저장한 설정 · 기본값 칸(불러오기·저장) · 공통 프리셋. 불러오기는 초안만 바꾼다(저장은 '설정 저장')
+export function loadDialog(t,kind,tracks,p){
+  const thumbOf=x=>{const k=['album_cover','image','shorts_image','playlist_image'].find(k=>x[k]);return k?`<img src="/api/tracks/${x.id}/media/${k}?thumb=true&v=${encodeURIComponent(x[k])}" alt="">`:'♪';};
+  const others=tracks.filter(x=>x.id!==t.id&&!x.archived&&Object.keys(x.video_profiles?.[kind]||{}).length).sort((a,b)=>(b.created||'').localeCompare(a.created||''));
+  const sub=kind==='lyric'&&!!p.subtitle?.trim(),rows=kind==='lyric'?[['lyric','리릭',false],['lyric_subtitle','리릭 · 부제목 있음',true]]:[[kind,kindNames[kind],false]];
+  const slotRows=PLATFORMS.flatMap(([pk,pn])=>rows.map(([slot,label,needsSub])=>{const has=!!((pk==='common'?slots.common:slots.presets[pk])||{})[slot],mine=kind!=='lyric'||needsSub===sub;
+    return `<tr><td>${pn}</td><td>${label}</td><td class="muted">${has?'저장됨':'비어 있음'}</td><td><button class="btn small" data-action="video-load-slot" data-platform="${pk}" data-slot="${slot}" ${has?'':'disabled'}>불러오기</button></td><td>${mine?`<button class="btn small" data-action="video-default-set" data-platform="${pk}">지금 설정 저장</button>`:''}</td></tr>`;}).join('')).join('');
+  const presets=[['preset-youtube','YouTube 16:9'],...(kind==='lyric'?[['preset-reels','릴스 9:16']]:[]),['video-defaults','추천 글꼴·배경'],...(kind==='lyric'?[['lyric-preset','추천 배치 · 큰 가사']]:[])];
+  return `<h2>설정 불러오기 · ${kindNames[kind]}</h2><div class="load-dialog">
+  <section><h3>다른 곡</h3>${others.length?`<ul class="load-list">${others.map(x=>`<li><span class="crumb-cover">${thumbOf(x)}</span><span class="load-name" title="${esc(x.name)}">${esc(x.name)}</span><button class="btn small" data-action="video-load-from" data-from="${x.id}">불러오기</button></li>`).join('')}</ul>`:'<p class="hint">저장한 곡 없음</p>'}</section>
+  <section><h3>기본값</h3><table class="table load-slots"><tbody>${slotRows}</tbody></table><h3>프리셋</h3><div class="row">${presets.map(([a,l])=>`<button class="btn small" data-action="${a}" data-close-dialog>${l}</button>`).join('')}</div></section></div>`;
+}
+function previewCard(t,kind,ratio,cues,previewIndex,p){return `<section class="card preview-card">${p?.aspect==='9:16'?overlayChecks():''}<div class="render-preview" style="aspect-ratio:${ratio}"><canvas id="imagePreview" role="img" aria-label="${kindNames[kind]} 이미지 배치 미리보기"></canvas></div><p id="imagePreviewStatus" class="hint" role="status"></p><div class="preview-row"><select id="previewLyric" aria-label="미리볼 가사" ${!cues.length?'disabled':''}>${cues.length?cues.map((line,i)=>`<option value="${i}" ${i===previewIndex?'selected':''}>${i+1}. ${esc(line.replace(/\n/g,' ').slice(0,55))}</option>`).join(''):'<option>가사 없음</option>'}</select>${aiTargets[kind]&&kind!=='i2mv'?`<button class="btn" data-action="ai-open">✧ AI 이미지${(t.ai_images||[]).length?` <span class="hint">${(t.ai_images||[]).length}</span>`:''}</button>`:''}</div></section>`;}
 // 영상 설정의 저장·다음(미리보기 열 맨 위, 씬 구성은 검토 막대 오른쪽 끝)
 export function videoActions(t,small=false){return small?`<div class="video-actions in-dock"><button class="btn small primary" data-action="finish-flow" title="설정을 저장하고 파일 제작으로 갑니다"><span class="long">${isDone(t)?'파일 제작으로 ▶':'작업 완료 ✓'}</span><span class="short">완료 ▶</span></button></div>`:`<div class="video-actions card step-actions"><button class="btn wide" data-action="save-video">설정 저장</button><button class="btn primary wide" data-action="finish-flow">${isDone(t)?'저장 · 파일 제작으로':'저장 · 작업 완료 ✓'}</button></div>`;}
 export function videoView(t,kind,p,previewIndex=0,ai={status:{},form:aiDefaults(kind)}){
-  const cues=previewLyrics(t);
-  const ratio=p.aspect==='9:16'?'9 / 16':'16 / 9';
-  return `${videoTabs(kind,subTabs('video',[['screen',kind==='i2mv'?'씬 구성':'화면 · 배경'],['lyric','가사'],['title','제목'],['subtitle','부제목'],['viz','오디오 시각화']]))}
-  <div class="studio-grid production-grid ${kind==='i2mv'?'single':''}"><div><div data-pane="video:screen"><section class="card">${kind==='i2mv'?'':`<div class="section-title"><div><h2>${kindNames[kind]} 설정</h2></div></div>`}
-  ${kind==='i2mv'?'<section id="i2mvEditor">장면 구간 불러오는 중…</section><button class="text-link spaced" data-asset="album_cover">기본 이미지 · 앨범 커버 등록/변경</button>':kind==='lyric'?`<div class="video-fields">${option('background','배경 방식',[['mirror','미러 배경 · 커버를 확대하고 흐리게'],['fixed','고정 배경 · 별도 이미지']],p)}${option('cover_ratio','앨범 커버 형태',[['original','원래 비율 유지'],['1:1','1:1 · 정사각'],['16:9','16:9 · 가로'],['9:11','9:11 · 세로'],['4:3','4:3 · 가로'],['3:4','3:4 · 세로'],['9:16','9:16 · 세로'],['6:4','6:4 · 가로 사진'],['4:6','4:6 · 세로 사진']],p)}</div><div class="asset-grid spaced">${asset(t,'album_cover','앨범 커버','선택한 비율을 유지해 화면에 맞춥니다. 커버는 홈페이지에도 표시됩니다.')}${p.background==='fixed'?asset(t,'lyric_background','고정 배경','커버와 다른 이미지를 등록하세요.'):''}</div><div class="video-fields spaced">${number('blur','미러 배경 흐림',5,80,1,p)}${number('darkness','배경 어둡기 · 0~0.85',0,.85,.05,p)}${number('cover_scale','커버 크기 · 배치 대비 %',35,150,5,p)}${coverFields(p)}</div>`:`<div class="asset-grid">${asset(t,kind+'_image',kindNames[kind]+' 배경','다른 형식의 이미지와 독립적으로 저장됩니다.')}</div>`}
-  <div class="divider"></div><div class="video-fields">${option('aspect','영상 형태',[['9:16','9:16 · 세로'],['16:9','16:9 · 가로']],p)}${option('resolution','출력 해상도',[['fhd','Full HD · 1080p'],['hd','HD · 720p']],p)}</div>${kind==='shorts'?shortsGuide(t,p):`<div class="preset-row spaced"><span class="hint">배포 프리셋</span><button class="btn small" data-action="preset-youtube">YouTube 일반 · 16:9 Full HD</button>${kind==='lyric'?'<button class="btn small" data-action="preset-reels">Instagram 릴스 · 9:16 Full HD</button>':''}</div>${kind==='lyric'?reelsFields(p):''}`}</section></div>
-  ${kind==='i2mv'?'<div class="i2mv-style-grid"><div>':''}<section class="card" data-pane="video:lyric"><div class="section-title"><h2>가사</h2>${check('captions','가사 표시',p)}</div>${styleFields(t,kind,p,'lyric')}<h3 class="style-sub">가사만</h3><div class="video-fields">${option('lines','한 구절 최대 줄 수',[['1','1줄'],['2','2줄'],['3','3줄']],p)}${option('neighbors','가사 전환',[['current','현재 구절만'],['next','현재 + 다음 구절'],['both','이전 · 현재 · 다음'],['stack','5구절 · 스크롤']],p)}</div><div class="row spaced">${check('lyric_fx_all','전체 가사에 음영 · 그림자',p)}${check('lyric_fx_current','표시 구절에 음영 · 그림자',p)}${kind==='lyric'?check('lyric_auto_layout','비율에 맞춰 가사 위치 자동',p):''}</div>${kind==='lyric'?'<button class="text-link spaced" data-action="lyric-preset">추천 배치 · 큰 가사 적용</button>':''}<p class="hint spaced">가사는 <button class="text-link" data-step="lyrics">가사·자막 단계</button>에서 편집합니다.</p></section>
-  <div data-pane="video:title"><section class="card"><div class="section-title"><h2>제목</h2>${check('title_show','제목 표시',p)}</div><label class="select-field">제목 글자<input type="text" data-video="title" maxlength="160" value="${esc(p.title)}" placeholder="${esc(t.name)}"></label>${styleFields(t,kind,p,'title')}</section></div>
-  <div data-pane="video:subtitle"><section class="card"><div class="section-title"><h2>부제목</h2>${check('subtitle_show','부제목 표시',p)}</div><label class="select-field">부제목 글자<input type="text" data-video="subtitle" maxlength="200" value="${esc(p.subtitle)}" placeholder="내맘플리 · hoon's music studio"></label>${styleFields(t,kind,p,'subtitle')}</section></div>
-  <section class="card" data-pane="video:viz"><div class="section-title"><h2>오디오 시각화</h2></div><div class="video-fields spaced">${option('visualizer','시각화',[['bars','대칭 막대 · 위아래'],['columns','막대그래프 · 위로'],['wave','오디오 파형'],['none','사용 안 함']],p)}${color('visualizer_color','시각화 색상',p)}${number('visualizer_y','시각화 세로 위치 · %',5,97,1,p)}${number('visualizer_width','시각화 가로 넓이 · %',5,100,1,p)}${number('visualizer_height','막대 높이 최대 · 기본 대비 %',20,300,10,p)}</div><details class="advanced"><summary>시각화 스타일 · 모서리와 그림자</summary><div class="video-fields spaced">${number('visualizer_bars','막대 수 · 8~64개',8,64,2,p)+fillField(p)+number('visualizer_thickness','선 두께 · 화면 % (파형)',.05,3,.01,p)}${number('visualizer_roundness','막대 모서리 둥글기 · %',0,100,5,p)}${number('visualizer_shadow','시각화 그림자 · 화면 % · 0이면 끄기',0,1.5,.01,p)}${color('visualizer_shadow_color','시각화 그림자 색상',p)}</div></details></section>
-  ${kind==='i2mv'?`</div><aside class="video-preview-column i2mv-preview" data-pane-hide="video:screen">${previewCard(t,kind,ratio,cues,previewIndex,p)}</aside></div>`:''}
-  <div class="row spaced"><button class="text-link" data-action="video-defaults" title="제목 hoonsGotic SemiBold, 가사 hoonsGotic, 미러 흐림 10, 어둡기 0.05, 한 줄">추천 글꼴·배경 한 번에 적용</button></div><div class="bottom-actions">${kind==='i2mv'?'<button class="btn" data-action="save-video">설정 저장</button>':''}${slotControls(kind)}${kind==='i2mv'?`<button class="btn primary" data-action="finish-flow">${isDone(t)?'저장 · 파일 제작으로':'저장 · 작업 완료 ✓'}</button>`:''}</div></div>
-  ${kind==='i2mv'?'':`<aside class="right-column video-preview-column">${videoActions(t)}${previewCard(t,kind,ratio,cues,previewIndex,p)}</aside>`}</div>`;
+  const cues=previewLyrics(t),ratio=p.aspect==='9:16'?'9 / 16':'16 / 9',preview=previewCard(t,kind,ratio,cues,previewIndex,p);
+  const side=`<button class="btn small" data-action="video-load">설정 불러오기</button><button class="btn small" data-action="save-video">설정 저장</button><button class="btn small primary" data-action="finish-flow">${isDone(t)?'저장 · 파일 제작으로':'저장 · 작업 완료 ✓'}</button>`;
+  const tabs=subTabs('video',[['screen',kind==='i2mv'?'씬 구성':'화면 · 배경'],['lyric','가사'],['title','제목'],['subtitle','부제목'],['viz','오디오 시각화']]);
+  const frame=`${option('aspect','영상 형태',[['9:16','9:16 세로'],['16:9','16:9 가로']],p)}${option('resolution','해상도',[['fhd','1080p'],['hd','720p']],p)}`;
+  const screen=kind==='i2mv'?'<section id="i2mvEditor">장면 구간 불러오는 중…</section><button class="text-link spaced" data-asset="album_cover">기본 이미지 · 앨범 커버</button>'
+    :kind==='lyric'?`<div class="screen-grid"><div class="asset-col">${asset(t,'album_cover','앨범 커버')}${p.background==='fixed'?asset(t,'lyric_background','고정 배경'):''}</div><div class="video-fields">${option('background','배경',[['mirror','미러 배경'],['fixed','고정 배경']],p)}${option('cover_ratio','커버 형태',[['original','원래 비율'],['1:1','1:1'],['16:9','16:9'],['9:11','9:11'],['4:3','4:3'],['3:4','3:4'],['9:16','9:16'],['6:4','6:4'],['4:6','4:6']],p)}${frame}${p.aspect==='9:16'?option('lyric_layout','화면 가림 피하기',[['default','사용 안 함'],['reels','릴스 자리 비우기']],p):''}${number('blur','배경 흐림',5,80,1,p)}${number('darkness','어둡기',0,.85,.05,p)}${number('cover_scale','커버 크기 %',35,150,5,p)}${coverFields(p)}</div></div>`
+    :`<div class="screen-grid"><div class="asset-col">${asset(t,kind+'_image',kindNames[kind]+' 배경')}</div><div class="video-fields">${frame}${kind==='shorts'?shortsGuide(t,p):''}</div></div>`;
+  const panes=`<div data-pane="video:screen">${screen}</div>${kind==='i2mv'?'<div class="i2mv-style-grid"><div>':''}
+  <div data-pane="video:lyric"><div class="video-fields">${check('captions','가사 표시',p)}${option('lines','최대 줄 수',[['1','1줄'],['2','2줄'],['3','3줄']],p)}${option('neighbors','가사 전환',[['current','현재만'],['next','현재+다음'],['both','앞·현재·뒤'],['stack','5구절']],p)}</div>${styleFields(t,kind,p,'lyric')}<div class="style-checks spaced">${check('lyric_fx_all','전체 가사 음영·그림자',p)}${check('lyric_fx_current','표시 구절 음영·그림자',p)}${kind==='lyric'?check('lyric_auto_layout','비율 따라 위치 자동',p):''}</div></div>
+  <div data-pane="video:title"><div class="video-fields">${check('title_show','제목 표시',p)}<label class="select-field">제목<input type="text" data-video="title" maxlength="160" value="${esc(p.title)}" placeholder="${esc(t.name)}"></label></div>${styleFields(t,kind,p,'title')}</div>
+  <div data-pane="video:subtitle"><div class="video-fields">${check('subtitle_show','부제목 표시',p)}<label class="select-field">부제목<input type="text" data-video="subtitle" maxlength="200" value="${esc(p.subtitle)}" placeholder="내맘플리 · hoon's music studio"></label></div>${styleFields(t,kind,p,'subtitle')}</div>
+  <div data-pane="video:viz"><div class="video-fields">${option('visualizer','시각화',[['bars','대칭 막대'],['columns','막대그래프'],['wave','파형'],['none','사용 안 함']],p)}${color('visualizer_color','색',p)}${number('visualizer_y','세로 %',5,97,1,p)}${number('visualizer_width','가로 넓이 %',5,100,1,p)}${number('visualizer_height','높이 %',20,300,10,p)}${number('visualizer_bars','막대 수',8,64,2,p)}${fillField(p)}${number('visualizer_thickness','선 두께 %',.05,3,.01,p)}${number('visualizer_roundness','둥글기 %',0,100,5,p)}${number('visualizer_shadow','그림자 %',0,1.5,.01,p)}${color('visualizer_shadow_color','그림자 색',p)}</div></div>
+  ${kind==='i2mv'?`</div><aside class="video-preview-column i2mv-preview" data-pane-hide="video:screen">${preview}</aside></div>`:''}`;
+  return `${videoTabs(kind,side)}<div class="studio-grid production-grid ${kind==='i2mv'?'single':''}"><section class="card video-settings">${tabs}${panes}</section>${kind==='i2mv'?'':`<aside class="right-column video-preview-column">${preview}</aside>`}</div>`;
 }
 export function lyricsView(track, capabilities) {
   return `<section class="card timing-card" id="timingEditor">
-    <div class="section-title timing-heading"><div><h2>자막 타이밍</h2></div><div class="timing-save"><p class="hint" role="status" data-timing-status></p><button class="btn" data-timing="upload-srt" title="Suno에서 받은 .srt 파일을 그대로 불러옵니다">⤒ SRT 파일 올리기</button><input type="file" accept=".srt,text/plain" data-timing-file hidden><button class="btn" data-action="save-text">가사 · 자막 저장</button><button class="btn primary" data-step="video" data-advance="1">다음 · 영상 설정</button></div></div>
+    <div class="section-title timing-heading">${subTabs('lyrics',[['timing','자막 타이밍'],['source','원본 가사 · 자동 배치'],['srt','SRT']])}<div class="timing-save"><p class="hint" role="status" data-timing-status></p><button class="btn small" data-timing="upload-srt" title="Suno에서 받은 .srt 파일 불러오기">⤒ SRT 올리기</button><input type="file" accept=".srt,text/plain" data-timing-file hidden><button class="btn small" data-action="save-text">저장</button><button class="btn small primary" data-step="video" data-advance="1">다음 · 영상 설정</button></div></div>
+    <div data-pane="lyrics:timing" class="timing-top">
     <div class="timing-transport">
       <button class="btn primary timing-play" data-timing="play" aria-label="재생">▶ 재생</button>
       <span data-timing-clock class="mono timing-clock">00:00.000</span><small data-timing-duration></small>
       <label>속도 <select data-timing-rate aria-label="재생 속도"><option value=".75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option></select></label>
-      <label>파형 <select data-timing-zoom aria-label="파형 확대"><option value="1">전체</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option><option value="16">16×</option></select></label>
+      <label>파형 <select data-timing-zoom aria-label="파형 확대"><option value="1">전체</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option><option value="16">16×</option></select></label><button type="button" class="text-link" data-timing="locate">재생 위치</button>
+      <div class="timing-live" data-timing-live></div>
     </div>
-    <div class="timing-live" data-timing-live>재생하면 현재 가사가 여기에 표시됩니다.</div>
+    </div>
     <fieldset class="timing-tools" data-timing-tools>
+    <div data-pane="lyrics:timing" class="timing-main">
       <div class="timing-scroll" data-timing-scroll>
         <div class="timing-rail" data-timing-rail>
           <div class="timing-ruler" data-timing-ruler aria-hidden="true"></div>
@@ -203,7 +214,6 @@ export function lyricsView(track, capabilities) {
           <div data-timing-blocks class="timing-blocks"></div><i data-timing-head class="timing-head"></i>
         </div>
       </div>
-      <div class="timing-caption"><button type="button" class="text-link" data-timing="locate">재생 위치 보기</button></div>
       <div class="timing-columns">
         <div class="timing-list-panel">
           <div class="timing-list-header"><strong>가사 구절 <small data-timing-count></small></strong><div class="timing-actions"><button class="btn small" data-timing="add">＋ 추가</button><button class="btn small" data-timing="undo">↶ 되돌리기</button></div></div>
@@ -217,24 +227,24 @@ export function lyricsView(track, capabilities) {
               <div><label>시작 · 초<input type="number" min="0" step=".001" data-timing-edge="start"></label><div class="timing-edge-buttons"><button class="btn small" data-timing="start-earlier" aria-label="시작 앞당기기">−</button><button class="btn small" data-timing="start" title="I / Ctrl+I">현재 = 시작</button><button class="btn small" data-timing="start-later" aria-label="시작 늦추기">＋</button></div></div>
               <div><label>종료 · 초<input type="number" min="0" step=".001" data-timing-edge="end"></label><div class="timing-edge-buttons"><button class="btn small" data-timing="end-earlier" aria-label="종료 앞당기기">−</button><button class="btn small" data-timing="end" title="O / Ctrl+O">현재 = 종료</button><button class="btn small" data-timing="end-later" aria-label="종료 늦추기">＋</button></div></div>
             </div>
-            <div class="timing-actions timing-audition"><button class="btn" data-timing="audition">▶ 구절 듣기</button><label><input type="checkbox" data-timing-loop> 반복</label></div>
-            <div class="timing-boundary"><label><input type="checkbox" data-timing-link checked> 맞닿은 구절의 경계 함께 조절</label><small>I 시작 · O 종료 · 스페이스 재생</small></div>
+            <div class="timing-actions timing-audition"><button class="btn small" data-timing="audition">▶ 구절 듣기</button><label><input type="checkbox" data-timing-loop> 반복</label><label title="I 시작 · O 종료 · 스페이스 재생"><input type="checkbox" data-timing-link checked> 경계 함께</label></div>
           </fieldset>
           <div class="timing-offset">
-            <label>이동 간격 <select data-timing-delta aria-label="이동 간격"><option value="10">0.01초</option><option value="50">0.05초</option><option value="100" selected>0.1초</option><option value="250">0.25초</option><option value="1000">1초</option></select></label>
-            <label><input type="checkbox" data-timing-all> 전체 자막</label>
+            <label>간격 <select data-timing-delta aria-label="이동 간격"><option value="10">0.01초</option><option value="50">0.05초</option><option value="100" selected>0.1초</option><option value="250">0.25초</option><option value="1000">1초</option></select></label>
+            <label><input type="checkbox" data-timing-all> 전체</label>
             <div class="timing-actions"><button class="btn small" data-timing="earlier" data-needs-cue>← 당기기</button><button class="btn small" data-timing="later" data-needs-cue>밀기</button></div>
           </div>
         </div>
       </div>
-      <details class="advanced timing-advanced"><summary>원본 가사 · 자동 배치</summary>
-        <label class="select-field spaced">원본 가사<textarea id="lyrics" rows="6" placeholder="한 줄에 한 구절씩 입력하세요.">${esc(track.lyrics)}</textarea></label>
-        <div class="timing-actions spaced"><label class="select-field">가사 언어<select id="language"><option value="auto">자동 선택</option><option value="ko">한국어</option><option value="ja">일본어</option><option value="en">영어</option></select></label><button class="btn" data-action="align" ${capabilities.alignment ? '' : 'disabled'}>✧ 가사 자동 배치</button></div>
-      </details>
-      <details class="advanced timing-advanced"><summary>SRT 붙여넣기 · 내보내기</summary>
-        <label class="select-field spaced">SRT<textarea id="srt" class="mono" rows="7" placeholder="00:00:01,000 --> 00:00:04,000">${esc(track.srt)}</textarea></label>
-        <div class="timing-actions spaced"><button class="btn small" data-timing="apply-srt">표에 적용</button><button class="text-link" data-timing="reset-srt">표의 내용으로 복원</button><button class="btn small" data-download="srt">↓ SRT 다운로드</button><button class="btn small" data-download="lrc">↓ LRC 다운로드</button></div>
-      </details>
+    </div>
+    <div data-pane="lyrics:source" class="timing-side-pane">
+      <label class="select-field">원본 가사<textarea id="lyrics" rows="14" placeholder="한 줄에 한 구절">${esc(track.lyrics)}</textarea></label>
+      <div class="timing-actions spaced"><label class="select-field">가사 언어<select id="language"><option value="auto">자동</option><option value="ko">한국어</option><option value="ja">일본어</option><option value="en">영어</option></select></label><button class="btn" data-action="align" ${capabilities.alignment ? '' : 'disabled'}>✧ 가사 자동 배치</button></div>
+    </div>
+    <div data-pane="lyrics:srt" class="timing-side-pane">
+      <label class="select-field">SRT<textarea id="srt" class="mono" rows="14" placeholder="00:00:01,000 --> 00:00:04,000">${esc(track.srt)}</textarea></label>
+      <div class="timing-actions spaced"><button class="btn small" data-timing="apply-srt">표에 적용</button><button class="text-link" data-timing="reset-srt">표의 내용으로 복원</button><button class="btn small" data-download="srt">↓ SRT</button><button class="btn small" data-download="lrc">↓ LRC</button></div>
+    </div>
     </fieldset>
   </section>`;
 }
@@ -329,7 +339,7 @@ function reviewLine(t){
   if(!r.pending)return `<p class="file-state current"><span class="made">✓</span> AI 컷 ${r.total}개 모두 승인</p>`;
   return `<p class="make-missing">⚠ AI 컷 승인 ${r.approved}/${r.total}${r.review?` · 검토 대기 ${r.review}`:''}${r.planned?` · 그림 없음 ${r.planned}`:''}${r.generating?` · 그리는 중 ${r.generating}`:''}</p>`;
 }
-const stateLine=(t,kind)=>{const st=fileStatus(t,kind);return `<p class="file-state ${st}">${mark(st)} ${({none:'아직 만들지 않았습니다',current:'최신 · 바뀐 것이 없어 다시 만들 필요 없음',changed:'만든 뒤 설정이 바뀌었습니다',imported:'PC 버전에서 가져온 영상'})[st]}</p>`;};
+const stateLine=(t,kind)=>{const st=fileStatus(t,kind);return `<p class="file-state ${st}">${mark(st)} ${({none:'없음',current:'최신',changed:'설정 바뀜',imported:'PC 버전 영상'})[st]}</p>`;};
 export function filesView(allTracks,t,uploadDraft=null){
   const list=fileList(allTracks,t?.id);
   const combine=`<section class="card combine-card"><div class="section-title"><div><h2>플레이리스트 · 여러 곡 합치기</h2></div></div>
@@ -338,13 +348,13 @@ export function filesView(allTracks,t,uploadDraft=null){
   <div class="playlist-fields"><label class="select-field">플레이리스트 이름<input id="playlistName" type="text" maxlength="100" value="내맘플리"></label><label class="select-field">반복 횟수<input id="playlistLoops" type="number" value="1" min="1" max="100"></label><label class="select-field">곡 사이 페이드 · 초<input id="playlistFade" type="number" value="1" min="0" max="10" step=".5"></label></div>
   <p id="playlistCheck" class="hint" role="status"></p><button class="btn primary wide" data-action="playlist-start">플레이리스트 만들기</button></aside></div></section>`;
   const why=!t?'왼쪽 목록에서 곡을 고르면 열립니다':'영상 설정까지 마친 곡만 파일을 만들 수 있습니다';
-  if(!t||!isDone(t))return `${pageBar(subTabs('files',[['list','곡별 파일 상태'],['track','선택한 곡 파일',why],['upload','업로드 준비',why],['combine','여러 곡 합치기'],['site','홈페이지 표시',why]]))}${pane('files','list',`${list}<div class="notice files-pick">위 목록에서 파일을 만들 곡을 선택하세요. 영상 설정까지 마친 곡만 선택할 수 있습니다.</div>`)}${pane('files','combine',combine)}`;
+  if(!t||!isDone(t))return `${pageBar(subTabs('files',[['list','곡별 파일 상태'],['track','선택한 곡 파일',why],['upload','업로드 준비',why],['combine','여러 곡 합치기'],['site','홈페이지 표시',why]]))}${pane('files','list',`${list}`)}${pane('files','combine',combine)}`;
   const after=t.master_report?.after,coverKey=['album_cover','image','playlist_image','shorts_image'].find(k=>t[k]);
   // 한 화면에 다: 곡 이름·수치 한 줄, 음원·이미지 3칸, 영상 4칸
   const tile=(name,note,body,extra='')=>`<div class="file-tile"><div><strong>${name}</strong><small>${note}</small>${extra}</div><div class="row">${body}</div></div>`;
   const tiles=`<div class="file-tiles">${tile('WAV 완성 음원','무손실 · 24-bit / 48 kHz','<button class="btn primary small" data-download="master">↓ WAV</button>')}${tile('MP3','320 kbps · 음량·피크 검사 후 저장',`${t.mp3?'<button class="btn small primary" data-download="mp3">↓ MP3</button>':''}${makeButton(t,'mp3','MP3')}`,stateLine(t,'mp3'))}${coverKey?tile('앨범 커버 원본',`올린 그대로 · ${esc(String(t[coverKey]).split('.').pop().toUpperCase())}`,`<button class="btn small primary" data-download="${coverKey}">↓ 커버 원본</button>`):tile('앨범 커버','아직 없음','<button class="btn small" data-asset="album_cover">커버 등록</button>')}</div>`;
-  return `${pageBar(subTabs('files',[['list','곡별 파일 상태'],['track','선택한 곡 파일'],['upload','업로드 준비'],['combine','여러 곡 합치기'],['site','홈페이지 표시']]))}${pane('files','list',list)}<div data-pane="files:track"><section class="card file-track"><div class="file-track-head"><h2>${esc(t.name)}</h2><span class="file-stats"><b>${after?.lufs??'—'}</b> LUFS <b>${after?.true_peak_db??'—'}</b> dBTP <b>${time(t.analysis.duration)}</b></span><span class="hint">${t.master_report?.imported?'기존 완성본을 그대로 가져옴':'출력 파일 검증 완료'}</span><button class="text-link" data-track="${t.id}">스튜디오에서 설정 보기</button></div>
-  <h3 class="file-sub">음원 · 이미지</h3>${tiles}<h3 class="file-sub">영상 파일 <small>저장한 영상 설정으로 만듭니다</small></h3><div class="make-grid">${Object.entries(kindNames).map(([kind,label])=>`<div class="make-card"><h4>${label}</h4>${stateLine(t,kind)}${kind==='i2mv'?reviewLine(t):''}${kind==='playlist'&&fileStatus(t,kind)==='none'&&inCombined(allTracks).has(t.id)?'<p class="hint">여러 곡 합본에는 포함되어 있습니다.</p>':''}${(m=>m?`<p class="make-missing">⚠ ${esc(m.text)} 필요</p><button class="btn small" data-make="${kind}">${m.step==='lyrics'?'가사·자막으로 이동':'영상 설정으로 이동'}</button>`:`<div class="row make-row">${makeButton(t,kind,label)}${t['video_'+kind]?`<a class="text-link" href="${media(t,'video_'+kind,true)}">↓ MP4</a>`:''}</div>`)(videoMissing(t,kind))}</div>`).join('')}</div></section></div>
+  return `${pageBar(subTabs('files',[['list','곡별 파일 상태'],['track','선택한 곡 파일'],['upload','업로드 준비'],['combine','여러 곡 합치기'],['site','홈페이지 표시']]))}${pane('files','list',list)}<div data-pane="files:track"><section class="card file-track"><div class="file-track-head"><h2>${esc(t.name)}</h2><span class="file-stats"><b>${after?.lufs??'—'}</b> LUFS <b>${after?.true_peak_db??'—'}</b> dBTP <b>${time(t.analysis.duration)}</b></span>${t.master_report?.imported?'<span class="hint">가져온 완성본</span>':''}<button class="text-link" data-track="${t.id}">스튜디오에서 설정 보기</button></div>
+  <h3 class="file-sub">음원 · 이미지</h3>${tiles}<h3 class="file-sub">영상 파일</h3><div class="make-grid">${Object.entries(kindNames).map(([kind,label])=>`<div class="make-card"><h4>${label}</h4>${stateLine(t,kind)}${kind==='i2mv'?reviewLine(t):''}${kind==='playlist'&&fileStatus(t,kind)==='none'&&inCombined(allTracks).has(t.id)?'<p class="hint">여러 곡 합본에는 포함되어 있습니다.</p>':''}${(m=>m?`<p class="make-missing">⚠ ${esc(m.text)} 필요</p><button class="btn small" data-make="${kind}">${m.step==='lyrics'?'가사·자막으로 이동':'영상 설정으로 이동'}</button>`:`<div class="row make-row">${makeButton(t,kind,label)}${t['video_'+kind]?`<a class="text-link" href="${media(t,'video_'+kind,true)}">↓ MP4</a>`:''}</div>`)(videoMissing(t,kind))}</div>`).join('')}</div></section></div>
   ${pane('files','upload',uploadCard(t,uploadDraft))}
   ${pane('files','combine',combine)}
   <section class="card" data-pane="files:site"><div class="row spread"><div><h3>홈페이지 음악 감상 목록</h3></div><button class="btn" data-action="toggle-visible">${t.visible===false?'감상 목록에 표시':'감상 목록에서 숨기기'}</button></div><div class="row spaced"><button class="text-link" data-asset="album_cover">앨범 커버 등록</button><a class="text-link" href="/">홈페이지 열기</a><button class="text-link" data-view="history">제작 이력 보기</button></div></section>`;

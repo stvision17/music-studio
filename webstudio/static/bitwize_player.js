@@ -1,6 +1,6 @@
 // bitwize 팝업 안의 플레이어: <audio> 두 개(원본(같은 음량)·결과)를 같은 위치로 맞춰 하나만 소리 낸다.
 // 블록 HTML은 bitwize.js의 playerBlock()이 만든다. 이 모듈은 그 블록에 붙어(attach) 재생과 화면 갱신만 한다.
-import {time} from './views.js';
+import {time} from './views.js?v=123';
 
 const SEG = 3;   // 구간 비교: 원본 3초 → 결과 3초
 let root = null, audio = {original: null, result: null}, urls = {}, which = 'result';

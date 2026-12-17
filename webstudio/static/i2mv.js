@@ -1,7 +1,7 @@
-import {esc,time,media} from './views.js';
-import {openFraming} from './framing.js';
-import {overlayChecks} from './screen-overlay.js';
-import {engineBar,engineInfo,engineNames,engineReady,activeEngine,stylePicker,styleLabel,firstStyle,styleGroupOf,videoActions} from './production.js';
+import {esc,time,media} from './views.js?v=123';
+import {openFraming} from './framing.js?v=123';
+import {overlayChecks} from './screen-overlay.js?v=123';
+import {engineBar,engineInfo,engineNames,engineReady,activeEngine,stylePicker,styleLabel,firstStyle,styleGroupOf} from './production.js?v=123';
 const models=new Map();let generation=0;
 async function request(url,options={}){const response=await fetch(url,{...options,headers:{'X-Studio-Request':'1',...(options.body&&!(options.body instanceof FormData)?{'Content-Type':'application/json'}:{}),...options.headers}});if(!response.ok){let e={};try{e=await response.json();}catch{}throw new Error(typeof e.detail==='string'?e.detail:'요청을 처리하지 못했습니다.');}return response.json();}
 export function model(id){return models.get(id);}
@@ -51,7 +51,7 @@ function planForm(track,m,o,plan,p={}){
   const aspect=p.aspect||'16:9',resolution=p.resolution||'fhd';
   const shape=`<div class="mv-plan-shape"><span class="mv-step">① 영상 형태</span><label class="select-field">비율<select data-video="aspect"><option value="16:9" ${aspect==='16:9'?'selected':''}>16:9 · 가로</option><option value="9:16" ${aspect==='9:16'?'selected':''}>9:16 · 세로</option></select></label><label class="select-field">출력 해상도<select data-video="resolution"><option value="fhd" ${resolution==='fhd'?'selected':''}>Full HD · 1080p</option><option value="hd" ${resolution==='hd'?'selected':''}>HD · 720p</option></select></label>${plan&&plan.aspect&&plan.aspect!==aspect?`<small class="hint"><b class="mv-stale">지금 추천은 ${esc(plan.aspect)}로 받았습니다. 다시 추천받아야 장면 구도가 맞습니다.</b></small>`:''}</div>`;
   return `<div class="mv-plan-form">${shape}
-  <div class="mv-plan-mode" role="group" aria-label="영상 방식"><span class="mv-step">② 영상 방식</span><label class="mv-check"><input type="radio" name="plan-mode" data-plan-input="mode" value="slide" ${mode==='slide'?'checked':''}> <b>i2MV · 슬라이드</b> <small>컷 8~16개 · 그림을 천천히 확대 · 빠르게 완성</small></label><label class="mv-check"><input type="radio" name="plan-mode" data-plan-input="mode" value="ai" ${mode==='ai'?'checked':''}> <b>AI 영상</b> <small>컷마다 3~7.5초 · 가사 줄에 맞춰 나눔 · 그림이 실제로 움직임(LTX) · 오래 걸림</small></label></div>
+  <div class="mv-plan-mode" role="group" aria-label="영상 방식"><span class="mv-step">② 영상 방식</span><label class="mv-check"><input type="radio" name="plan-mode" data-plan-input="mode" value="slide" ${mode==='slide'?'checked':''}> <b>i2MV · 슬라이드</b></label><label class="mv-check"><input type="radio" name="plan-mode" data-plan-input="mode" value="ai" ${mode==='ai'?'checked':''}> <b>AI 영상</b></label></div>
   <div class="mv-step">③ 컨셉</div><label class="select-field">곡 컨셉 · 이야기 (인물 · 무대 · 일어나는 일 · 결말)<textarea data-plan-input="concept" rows="3" maxlength="2000" placeholder="예: 바닷가 마을에서 보낸 첫사랑의 여름. 비 온 뒤의 골목, 노을 진 방파제, 빈 버스 정류장처럼 장소가 바뀌며 기억이 흐려진다">${esc(v('concept')||'')}</textarea></label>
   <div class="mv-step">④ 화풍</div>
   <div class="mv-plan-options"><label class="mv-check"><input type="checkbox" data-plan-input="use_reference" ${useRef?'checked':''}> 참고 이미지를 화풍 기준으로 사용 <small>${track.ai_reference?'· 등록됨':'· 없음'}</small></label><button class="text-link" data-asset="ai_reference">참고 이미지 ${track.ai_reference?'변경':'등록'}</button></div>
@@ -83,7 +83,7 @@ function planPanel(track,m,o,p){
   <div class="mv-facts"><span>영상 방식 · ${plan.mode==='ai'?'AI 영상 (컷 3~7.5초)':'i2MV 슬라이드'}</span><span>화풍 · ${style}</span><span>화풍 기준 · ${ref}</span><span>영상 형태 · ${shape}</span></div>
   ${castPanel(o)}
   <details class="mv-howto" data-open-key="howto" ${openAttr(m,'howto')}><summary>사용 방법</summary><ol class="mv-modes"><li><b>한 컷씩</b> 컷에서 ‘이 컷 그리기’ → 검토 → 승인, 또는 수정 요청을 적고 다시 그리기</li><li><b>자동</b> 아래 막대의 ‘자동으로 그리기’ — 그림이 없는 컷을 순서대로 그려 검토 대기로 놓습니다</li><li><b>빠른 검토</b> 컷 그림을 누르면 크게 보입니다. ← → 로 컷을 넘기고 A 키(또는 ✓ 승인)로 승인합니다</li><li><b>되돌리기</b> 한 컷을 여러 번 그렸으면 그림 아래 작은 그림을 눌러 이전 그림으로 바꿉니다</li></ol></details>
-  <details class="mv-replan" data-open-key="replan" ${openAttr(m,'replan')}><summary>영상 형태 · 방식 · 컨셉 · 화풍 고치기 / 다시 추천</summary>${planForm(track,m,o,plan,p)}<div class="row spaced"><button class="text-link quiet-link" data-plan-reset ${busy?'disabled':''}>추천 지우고 처음부터</button><small class="hint">컷 정보와 추천이 배치한 장면을 지웁니다. 그린 그림 파일은 남습니다.</small></div></details></section>`;
+  <details class="mv-replan" data-open-key="replan" ${openAttr(m,'replan')}><summary>영상 형태 · 방식 · 컨셉 · 화풍 고치기 / 다시 추천</summary>${planForm(track,m,o,plan,p)}<div class="row spaced"><button class="text-link quiet-link" data-plan-reset ${busy?'disabled':''}>추천 지우고 처음부터</button></div></details></section>`;
 }
 // 등장 인물(스튜디오 전체): 설정표나 사진을 등록하고, 컷에서 고르면 얼굴·머리·옷을 맞춰 그린다.
 const castUrl=c=>`/api/characters/${c.id}/image?v=${encodeURIComponent(c.created||'')}`;
@@ -122,7 +122,7 @@ function dock(track,m,o){
   const auto=kinds.includes('i2mv_auto'),drafting=kinds.includes('i2mv_draft'),engine=activeEngine(o.comfy),ready=engineReady(o.ai||{},engine),who=engine?engineNames[engine]:'엔진 전환 중';
   const live=cuts.findIndex(c=>c.status==='generating'),pct=cuts.length?Math.round(approved/cuts.length*100):0,draft=track.i2mv_draft,fresh=track.i2mv_draft_current;
   return `<div class="mv-dock" role="toolbar" aria-label="컷 검토"><div class="mv-dock-state"><div><b>승인 ${approved}/${cuts.length}</b><small>검토 대기 ${review}${todo?` · 그림 없음 ${todo}`:''}${n('failed')?` · 실패 ${n('failed')}`:''}</small></div><span class="mv-meter" aria-hidden="true"><i style="width:${pct}%"></i></span>${live>=0?`<span class="mv-live">● CUT ${num(live+1)} 그리는 중</span>`:drafting?'<span class="mv-live">● 돌려보기 인코딩 중</span>':''}</div>
-  <div class="mv-dock-actions"><button class="btn small" data-plan-prev aria-label="앞의 검토할 컷">◀</button><button class="btn small" data-plan-next>다음 검토할 컷 ▶</button>${review?`<button class="btn small" data-plan-approve-all>✓ 검토 대기 ${review}컷 모두 승인</button>`:''}${auto?`<button class="btn small" data-plan-auto-stop>■ 자동 생성 중지</button>`:todo?`<button class="btn small primary engine-go ${engine||''}" data-plan-auto ${busy||!ready?'disabled':''}>▶ ${todo}컷 자동으로 그리기 · ${who}</button>`:''}${draft?`<button class="btn small" data-mv-play>▶ 돌려보기${fresh?'':' · 이전 구성'}</button>`:''}${!draft||!fresh?`<button class="btn small" data-mv-draft ${busy?'disabled':''}>${drafting?'인코딩 중…':draft?'↻ 다시 인코딩 · 720p':'전체 영상 인코딩 · 720p'}</button>`:''}${videoActions(track,true)}</div></div>`;
+  <div class="mv-dock-actions"><button class="btn small" data-plan-prev aria-label="앞의 검토할 컷">◀</button><button class="btn small" data-plan-next>다음 검토할 컷 ▶</button>${review?`<button class="btn small" data-plan-approve-all>✓ 검토 대기 ${review}컷 모두 승인</button>`:''}${auto?`<button class="btn small" data-plan-auto-stop>■ 자동 생성 중지</button>`:todo?`<button class="btn small primary engine-go ${engine||''}" data-plan-auto ${busy||!ready?'disabled':''}>▶ ${todo}컷 자동으로 그리기 · ${who}</button>`:''}${draft?`<button class="btn small" data-mv-play>▶ 돌려보기${fresh?'':' · 이전 구성'}</button>`:''}${!draft||!fresh?`<button class="btn small" data-mv-draft ${busy?'disabled':''}>${drafting?'인코딩 중…':draft?'↻ 다시 인코딩 · 720p':'전체 영상 인코딩 · 720p'}</button>`:''}</div></div>`;
 }
 function cutBlock(m,o,cut,number,isFirst){
   const engine=activeEngine(o.comfy),busy=o.activeKinds.length>0||!engine,fb=m.inputs['fb:'+cut.id]??'',who=engine?engineNames[engine]:'엔진 전환 중';
