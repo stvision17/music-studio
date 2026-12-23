@@ -52,22 +52,31 @@ def current(song_id):
     return song
 
 
-def load(raw: bytes, name: str):
+def read(source):
+    """머리글의 길이·채널을 먼저 보고 푼다(작은 압축 파일이 메모리를 다 쓰지 않게)."""
+    with sf.SoundFile(source) as audio:
+        rate = audio.samplerate
+        if not 44100 <= rate <= 192000 or audio.channels > 8:   # 44.1kHz 미만은 고음 EQ 자리가 없다
+            raise ValueError('44.1~192kHz, 8채널 이하의 음원을 써 주세요.')
+        if not rate <= audio.frames <= MAX_SECONDS * rate:
+            raise ValueError('1초 이상 15분 이하의 음원을 써 주세요.')
+        return audio.read(MAX_SECONDS * rate, always_2d=True), rate
+
+
+def load(raw: bytes):
     try:
-        data, rate = sf.read(io.BytesIO(raw), always_2d=True)
+        data, rate = read(io.BytesIO(raw))
     except sf.LibsndfileError:   # m4a 등은 ffmpeg로 푼다
         with tempfile.TemporaryDirectory(prefix='soundtuner-') as folder:
             source, wav = Path(folder) / 'source', Path(folder) / 'source.wav'
             source.write_bytes(raw)
             try:
-                media.ffmpeg(['-i', str(source), '-vn', '-ac', '2', '-c:a', 'pcm_f32le', str(wav)])
-                data, rate = sf.read(wav, always_2d=True)
+                # 재생목록(HLS 등)으로 꾸민 파일이 다른 주소·파일을 읽지 못하게 형식과 경로를 제한한다
+                media.ffmpeg(['-protocol_whitelist', 'file', '-format_whitelist', 'mov,mp3,aac,ogg,matroska,flac,wav',
+                              '-i', str(source), '-vn', '-ac', '2', '-t', str(MAX_SECONDS + 1), '-c:a', 'pcm_f32le', str(wav)])
+                data, rate = read(wav)
             except (RuntimeError, sf.LibsndfileError):
                 raise ValueError('읽을 수 없는 음원입니다. WAV·MP3·FLAC·M4A를 써 주세요.') from None
-    if not 1 <= len(data) / rate <= MAX_SECONDS:
-        raise ValueError('1초 이상 15분 이하의 음원을 써 주세요.')
-    if rate < 44100:   # 고음 EQ 위치가 들어갈 자리가 필요하다
-        raise ValueError('44.1kHz 이상의 음원을 써 주세요.')
     return (np.repeat(data, 2, axis=1) if data.shape[1] == 1 else data[:, :2]), rate
 
 
@@ -91,7 +100,7 @@ async def open_song(request: Request, name: str, genre: str):
             raise HTTPException(413, '파일이 너무 큽니다(700MB까지).')
 
     def work():
-        data, rate = load(bytes(raw), name)
+        data, rate = load(bytes(raw))
         info = engine.analyze(data, rate, genre)
         with lock:
             song.clear()
@@ -143,7 +152,10 @@ def output(file: str):
 
 
 @app.middleware('http')
-async def fresh(request, call_next):
+async def guard(request, call_next):
+    origin = request.headers.get('origin')
+    if origin and origin != f'http://{request.headers.get("host")}':   # 다른 웹사이트가 보낸 요청
+        return Response(status_code=403)
     response = await call_next(request)
     response.headers['Cache-Control'] = 'no-cache'
     return response

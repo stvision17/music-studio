@@ -1,9 +1,15 @@
 """사운드 튜너: 미리듣기·완성본이 Bitwize 원래 경로와 같은 소리인지."""
+import io
+import subprocess
+
 import numpy as np
 import pytest
 import soundfile as sf
 
-from soundtuner import engine
+from fastapi.testclient import TestClient
+
+from soundtuner import engine, server
+from studio import media
 
 RATE = 48000
 
@@ -60,3 +66,29 @@ def test_every_genre_and_bad_values():
     assert engine.resolve('pop', {'p.mud_cut_db': -99, 'x.y': 1}, [])[0]['mud_cut_db'] == -8
     with pytest.raises(ValueError):
         engine.resolve('pop', {'p.mud_cut_db': float('nan')}, [])
+
+
+def wav(seconds, rate=RATE, channels=2):
+    out = io.BytesIO()
+    sf.write(out, np.full((int(seconds * rate), channels), .1), rate, format='FLAC')
+    return out.getvalue()
+
+
+def test_open_rejects_other_sites_and_hostile_files(song, tmp_path):
+    client = TestClient(server.app, base_url='http://127.0.0.1:9097')
+    send = lambda raw, **headers: client.post('/api/open?name=a.wav&genre=pop', content=raw, headers=headers)
+    good = io.BytesIO()
+    sf.write(good, song, RATE, format='WAV')
+    assert send(good.getvalue(), origin='https://evil.example').status_code == 403
+    assert send(good.getvalue(), origin='null').status_code == 403
+    assert send(good.getvalue(), origin='http://127.0.0.1:9097').status_code == 200
+    assert '15분' in send(wav(901, 44100, 1)).json()['detail']
+    assert 'kHz' in send(wav(2, 22050)).json()['detail']
+    # 다른 파일을 가리키는 재생목록은 풀지 않는다
+    (tmp_path / 'secret.wav').write_bytes(good.getvalue())
+    path = (tmp_path / 'secret.wav').as_posix()
+    for playlist in (f'#EXTM3U\n#EXT-X-TARGETDURATION:14\n#EXTINF:14,\n{path}\n#EXT-X-ENDLIST\n', f"ffconcat version 1.0\nfile '{path}'\n"):
+        assert '읽을 수 없는' in send(playlist.encode()).json()['detail']
+    m4a = tmp_path / 'a.m4a'
+    subprocess.run([media.executable('ffmpeg'), '-v', 'error', '-i', path, '-c:a', 'aac', str(m4a)], check=True)
+    assert send(m4a.read_bytes()).status_code == 200
