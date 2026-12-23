@@ -84,6 +84,8 @@ def test_open_rejects_other_sites_and_hostile_files(song, tmp_path):
     assert send(good.getvalue(), origin='http://127.0.0.1:9097').status_code == 200
     assert '15분' in send(wav(901, 44100, 1)).json()['detail']
     assert 'kHz' in send(wav(2, 22050)).json()['detail']
+    assert '스테레오' in send(wav(2, channels=6)).json()['detail']
+    assert '너무 큽니다' in send(wav(460, 192000, 1)).json()['detail']
     # 다른 파일을 가리키는 재생목록은 풀지 않는다
     (tmp_path / 'secret.wav').write_bytes(good.getvalue())
     path = (tmp_path / 'secret.wav').as_posix()

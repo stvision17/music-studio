@@ -26,6 +26,7 @@ from . import engine
 HERE = Path(__file__).parent
 OUTPUTS = HERE / 'outputs'
 MAX_BYTES, MAX_SECONDS = 700 * 1024 ** 2, 900
+MAX_FRAMES = MAX_SECONDS * 96000   # 풀었을 때 약 1.4GB(스테레오). 192kHz는 7분 30초까지
 app = FastAPI()
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=['127.0.0.1', 'localhost'])
 lock = threading.Lock()
@@ -56,11 +57,13 @@ def read(source):
     """머리글의 길이·채널을 먼저 보고 푼다(작은 압축 파일이 메모리를 다 쓰지 않게)."""
     with sf.SoundFile(source) as audio:
         rate = audio.samplerate
-        if not 44100 <= rate <= 192000 or audio.channels > 8:   # 44.1kHz 미만은 고음 EQ 자리가 없다
-            raise ValueError('44.1~192kHz, 8채널 이하의 음원을 써 주세요.')
+        if not 44100 <= rate <= 192000 or audio.channels > 2:   # 44.1kHz 미만은 고음 EQ 자리가 없다
+            raise ValueError('44.1~192kHz 모노·스테레오 음원을 써 주세요.')
         if not rate <= audio.frames <= MAX_SECONDS * rate:
             raise ValueError('1초 이상 15분 이하의 음원을 써 주세요.')
-        return audio.read(MAX_SECONDS * rate, always_2d=True), rate
+        if audio.frames > MAX_FRAMES:
+            raise ValueError('음원이 너무 큽니다. 96kHz 이하로 바꿔서 열어 주세요.')
+        return audio.read(MAX_FRAMES, always_2d=True), rate
 
 
 def load(raw: bytes):
