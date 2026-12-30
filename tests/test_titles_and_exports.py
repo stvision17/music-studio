@@ -80,6 +80,10 @@ def test_titles_preview_and_real_output_share_pixels_even_without_captions(tmp_p
     assert a[:180].sum() > 500 and a[180:].sum() > 100
     assert np.quantile(distance_transform_edt(~b)[a], .95) <= 1.5
     assert np.quantile(distance_transform_edt(~a)[b], .95) <= 1.5
+    # 배경과 제목은 한 장만 읽어 되풀이한다: 길이가 맞고 마지막 장까지 그대로 남아 있어야 한다
+    every = np.frombuffer(media.ffmpeg(['-i', str(out), '-pix_fmt', 'rgb24', '-f', 'rawvideo', 'pipe:1']), np.uint8).reshape(-1, 360, 640, 3)
+    assert len(every) == round(.5*settings.fps)
+    assert np.abs(every[-1].astype(float)-expected).mean() < 2.5
     canvas.close()
 
 

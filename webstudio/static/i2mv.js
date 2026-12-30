@@ -1,9 +1,10 @@
-import {esc,time,media} from './views.js?v=141';
-import {openFraming} from './framing.js?v=141';
-import {overlayChecks} from './screen-overlay.js?v=141';
-import {engineBar,engineInfo,engineNames,engineReady,activeEngine,stylePicker,styleLabel,firstStyle,styleGroupOf} from './production.js?v=141';
+import {esc,icon,time,media} from './views.js?v=151';
+import {openFraming} from './framing.js?v=151';
+import {counted} from './writes.js?v=151';
+import {overlayChecks} from './screen-overlay.js?v=151';
+import {engineBar,engineInfo,engineNames,engineReady,activeEngine,stylePicker,styleLabel,firstStyle,styleGroupOf} from './production.js?v=151';
 const models=new Map();let generation=0;
-async function request(url,options={}){const response=await fetch(url,{...options,headers:{'X-Studio-Request':'1',...(options.body&&!(options.body instanceof FormData)?{'Content-Type':'application/json'}:{}),...options.headers}});if(!response.ok){let e={};try{e=await response.json();}catch{}throw new Error(typeof e.detail==='string'?e.detail:'요청을 처리하지 못했습니다.');}return response.json();}
+async function request(url,options={}){const response=await counted(options,()=>fetch(url,{...options,headers:{'X-Studio-Request':'1',...(options.body&&!(options.body instanceof FormData)?{'Content-Type':'application/json'}:{}),...options.headers}}));if(!response.ok){let e={};try{e=await response.json();}catch{}throw new Error(typeof e.detail==='string'?e.detail:'요청을 처리하지 못했습니다.');}return response.json();}
 export function model(id){return models.get(id);}
 // AI로 그린 이미지를 index번 가사 구간의 장면으로 넣는다(저장은 '설정 저장'에서).
 export function assign(id,index,asset,url){
@@ -18,13 +19,13 @@ export function lyricIndex(id,slotIndex){const slots=models.get(id)?.data.slots|
 function slotIndex(m,lyric){const slots=m.data.slots;if(m.pick!==undefined&&m.pickLyric===lyric&&slots[m.pick])return m.pick;let n=-1;for(let i=0;i<slots.length;i++)if(!slots[i].gap&&!slots[i].cont&&++n===lyric)return i;return slots.length-1;}
 export function preview(track,index=0){const m=models.get(track.id);if(!m)return null;const slots=m.data.slots;index=slotIndex(m,index);let scene=null,leading=false;for(let i=0;i<=Math.min(index,slots.length-1);i++){if(m.data.config.scenes[slots[i].key])scene=m.data.config.scenes[slots[i].key];}const cover=track.album_cover?'album_cover':track.image?'image':track.playlist_image?'playlist_image':null;if(!scene&&!cover){scene=slots.map(s=>m.data.config.scenes[s.key]).find(Boolean);leading=!!scene;}if(!scene)return cover?{url:media(track,cover),frame:{zoom:1,x:50,y:50}}:null;return {url:m.data.assets[scene.asset],fullStart:leading||scene.effect==='zoom',frame:scene.start,end:scene.effect==='zoom'?scene.end:scene.start,progress:leading?0:m.progress||0};}
 // 저장할 때 화면이 마지막으로 받아 본 서버 장면(base)을 함께 보내, 그사이 서버가 배치한 AI 컷을 덮어쓰지 않게 한다.
-export async function save(id){const m=models.get(id);if(!m)return;const task=(m.saving||Promise.resolve()).catch(()=>{}).then(async()=>{let pending;do{pending=m.pending;await pending;}while(pending!==m.pending);if(!m.dirty)return;if(m.data.config.revision!==m.data.revision)throw new Error('가사 변경 후 장면 구간을 먼저 동기화해 주세요.');const snapshot=JSON.stringify(m.data.config),base=m.base?(JSON.parse(m.base).scenes||{}):{};await request(`/api/tracks/${id}/i2mv`,{method:'PUT',body:JSON.stringify({...m.data.config,base})});if(JSON.stringify(m.data.config)===snapshot)m.dirty=false;});m.saving=task;await task;}
+export async function save(id){const m=models.get(id);if(!m)return;const task=(m.saving||Promise.resolve()).catch(()=>{}).then(async()=>{let pending;do{pending=m.pending;await pending;}while(pending!==m.pending);if(!m.dirty)return;if(m.data.config.revision!==m.data.revision)throw new Error('가사 변경 후 장면 구간을 먼저 동기화해 주세요.');const snapshot=JSON.stringify(m.data.config),base=m.base?(JSON.parse(m.base).scenes||{}):{};const saved=await request(`/api/tracks/${id}/i2mv`,{method:'PUT',body:JSON.stringify({...m.data.config,base})});if(m.base)(m.stale||=new Set()).add(m.base);m.base=JSON.stringify(saved.config);m.stale?.delete(m.base);if(JSON.stringify(m.data.config)===snapshot)m.dirty=false;});m.saving=task;await task;}
 
 // 서버(AI 컷 생성)가 바꾼 장면을 받아온다. 화면에서 고치는 중인 다른 구간은 그대로 둔다.
 function syncFromServer(m,track){
   const server=track.i2mv?JSON.stringify(track.i2mv):null;
   for(const key of Object.keys(track.i2mv_assets||{}))m.data.assets[key]||=`/api/tracks/${track.id}/i2mv/images/${key}`;
-  if(!server||server===m.base)return;
+  if(!server||server===m.base||m.stale?.has(server))return;   // stale: 방금 저장하기 전의 값을 들고 늦게 온 조회
   const latest=JSON.parse(server),base=m.base?JSON.parse(m.base):{scenes:{}};
   if(!m.dirty)m.data.config=latest;
   else for(const key of new Set([...Object.keys(base.scenes||{}),...Object.keys(latest.scenes||{})])){
@@ -122,7 +123,7 @@ function dock(track,m,o){
   const auto=kinds.includes('i2mv_auto'),drafting=kinds.includes('i2mv_draft'),engine=activeEngine(o.comfy),ready=engineReady(o.ai||{},engine),who=engine?engineNames[engine]:'엔진 전환 중';
   const live=cuts.findIndex(c=>c.status==='generating'),pct=cuts.length?Math.round(approved/cuts.length*100):0,draft=track.i2mv_draft,fresh=track.i2mv_draft_current;
   return `<div class="mv-dock" role="toolbar" aria-label="컷 검토"><div class="mv-dock-state"><div><b>승인 ${approved}/${cuts.length}</b><small>검토 대기 ${review}${todo?` · 그림 없음 ${todo}`:''}${n('failed')?` · 실패 ${n('failed')}`:''}</small></div><span class="mv-meter" aria-hidden="true"><i style="width:${pct}%"></i></span>${live>=0?`<span class="mv-live">● CUT ${num(live+1)} 그리는 중</span>`:drafting?'<span class="mv-live">● 돌려보기 인코딩 중</span>':''}</div>
-  <div class="mv-dock-actions"><button class="btn small" data-plan-prev aria-label="앞의 검토할 컷">◀</button><button class="btn small" data-plan-next>다음 검토할 컷 ▶</button>${review?`<button class="btn small" data-plan-approve-all>✓ 검토 대기 ${review}컷 모두 승인</button>`:''}${auto?`<button class="btn small" data-plan-auto-stop>■ 자동 생성 중지</button>`:todo?`<button class="btn small primary engine-go ${engine||''}" data-plan-auto ${busy||!ready?'disabled':''}>▶ ${todo}컷 자동으로 그리기 · ${who}</button>`:''}${draft?`<button class="btn small" data-mv-play>▶ 돌려보기${fresh?'':' · 이전 구성'}</button>`:''}${!draft||!fresh?`<button class="btn small" data-mv-draft ${busy?'disabled':''}>${drafting?'인코딩 중…':draft?'↻ 다시 인코딩 · 720p':'전체 영상 인코딩 · 720p'}</button>`:''}</div></div>`;
+  <div class="mv-dock-actions"><button class="btn small" data-plan-prev aria-label="앞의 검토할 컷">${icon('back')}</button><button class="btn small" data-plan-next>다음 검토할 컷 ${icon('play')}</button>${review?`<button class="btn small" data-plan-approve-all>✓ 검토 대기 ${review}컷 모두 승인</button>`:''}${auto?`<button class="btn small" data-plan-auto-stop>${icon('stop')} 자동 생성 중지</button>`:todo?`<button class="btn small primary engine-go ${engine||''}" data-plan-auto ${busy||!ready?'disabled':''}>${icon('play')} ${todo}컷 자동으로 그리기 · ${who}</button>`:''}${draft?`<button class="btn small" data-mv-play>${icon('play')} 돌려보기${fresh?'':' · 이전 구성'}</button>`:''}${!draft||!fresh?`<button class="btn small" data-mv-draft ${busy?'disabled':''}>${drafting?'인코딩 중…':draft?'↻ 다시 인코딩 · 720p':'전체 영상 인코딩 · 720p'}</button>`:''}</div></div>`;
 }
 function cutBlock(m,o,cut,number,isFirst){
   const engine=activeEngine(o.comfy),busy=o.activeKinds.length>0||!engine,fb=m.inputs['fb:'+cut.id]??'',who=engine?engineNames[engine]:'엔진 전환 중';
@@ -133,7 +134,7 @@ function cutBlock(m,o,cut,number,isFirst){
   const actions=cut.status==='generating'?`<span class="hint mv-live">그리는 중…</span>`:!cut.current?`${countSel}<button class="btn small primary engine-go ${engine||''}" data-cut-draw="${cut.id}" ${busy?'disabled':''}>${who}로 ${cut.base?'베이스 바탕으로 ':''}이 컷 그리기</button>`:`${cut.status==='approved'?`<button class="btn small" data-cut-approve="${cut.id}" data-approved="0">승인 취소</button>`:`<button class="btn small primary" data-cut-approve="${cut.id}" data-approved="1">✓ 승인 · 다음 컷</button>`}<input type="text" class="mv-feedback" data-cut-feedback="${cut.id}" maxlength="800" placeholder="수정 요청 (선택) 예: 더 어둡게, 창을 왼쪽에" value="${esc(fb)}">${countSel}<button class="btn small engine-go-outline ${engine||''}" data-cut-draw="${cut.id}" ${busy?'disabled':''}>${who}로 ${cut.base?'베이스 바탕으로 ':edited?'바뀐 설명으로 ':''}다시 그리기</button>`;
   return `<div class="mv-cut ${cut.status}" id="cut-${cut.id}"><div class="mv-cut-head"><b>CUT ${num(number)}</b><span class="mv-badge ${cut.status}">${STATUS[cut.status]||cut.status}</span>${used?`<span class="engine-chip ${used}" title="이 그림을 그린 엔진입니다. 다시 그리기 버튼은 지금 켜진 엔진을 씁니다.">${engineNames[used]}로 그림</span>`:''}<small>${esc(cut.role_ko||'')}</small>${foldable(cut)?`<button class="text-link" data-cut-fold="${cut.id}">접기</button>`:''}${isFirst?'':`<button class="text-link quiet-link mv-cut-delete" data-cut-delete="${cut.id}" title="이 컷을 지우면 앞 컷의 장면이 이 구간까지 이어집니다">컷 삭제</button>`}</div>
   ${cut.lyric_ko?`<p class="mv-lyric-line">♪ ${esc(cut.lyric_ko)}</p>`:''}${cut.story_ko?`<p class="mv-story-line"><b>이야기</b> ${esc(cut.story_ko)}</p>`:''}
-  ${cut.transition_ko?`<p class="mv-transition"><b>${isFirst?'▶ 시작':'↪ 전환'}</b> ${esc(cut.transition_ko)}</p>`:''}
+  ${cut.transition_ko?`<p class="mv-transition"><b>${isFirst?icon('play')+' 시작':'↪ 전환'}</b> ${esc(cut.transition_ko)}</p>`:''}
   <div class="select-field mv-scene-field"><div class="mv-scene-head"><span>장면 설명</span>${locked?`<button class="text-link" data-cut-unlock="${cut.id}">✎ 수정</button>`:edited?'<b class="mv-stale">수정됨 · 다시 그릴 때 이 설명으로 프롬프트를 새로 씁니다</b>':''}</div><textarea data-cut-scene="${cut.id}" rows="3" maxlength="500" aria-label="장면 설명" ${locked?'readonly title="그린 그림의 설명입니다. 고치려면 ‘✎ 수정’을 누르세요."':''}>${esc(scene)}</textarea></div>
   <details class="mv-spec" data-open-key="spec:${cut.id}" ${openAttr(m,'spec:'+cut.id)}><summary>프롬프트 · 영어 명세${cut.spec?'':' (없음 · 그릴 때 장면 설명으로 작성)'}${cut.spec&&cut.spec_stale?' <b class="mv-stale">· 다음 그리기 때 장면 설명으로 새로 씁니다</b>':''}</summary><textarea data-cut-spec="${cut.id}" rows="9" maxlength="6000">${esc(spec)}</textarea></details>
   ${cut.error?`<p class="make-missing">⚠ ${esc(cut.error)}</p>`:''}
@@ -143,6 +144,8 @@ function cutBlock(m,o,cut,number,isFirst){
 // ---------- 크게 보기: 컷 그림을 넘겨 보며 승인하고, 돌려보기 영상도 여기서 재생한다 ----------
 let box=null;
 function overlay(){if(!box||!box.isConnected){box=document.createElement('dialog');box.className='mv-lightbox';box.tabIndex=-1;document.body.append(box);box.addEventListener('close',()=>{box.innerHTML='';box.dataset.cut='';});}return box;}
+// 만든 영상을 내려받지 않고 바로 본다(파일 제작 · 작업 이력)
+export function playVideo(url){const d=overlay();d.dataset.cut='';d.innerHTML=`<button class="mv-lb-close" data-lb="close" aria-label="닫기">×</button><video controls autoplay src="${esc(url)}"></video>`;d.querySelector('button').onclick=()=>d.close();if(!d.open)d.showModal();}
 function playDraft(track){const d=overlay();d.dataset.cut='';d.innerHTML=`<button class="mv-lb-close" data-lb="close" aria-label="닫기">×</button><video controls autoplay src="${media(track,'i2mv_draft')}&c=${encodeURIComponent(track.i2mv_draft_created||'')}"></video><p class="hint spaced">${track.i2mv_draft_current?'✓ 지금 장면 구성과 같은 돌려보기입니다.':'⚠ 인코딩한 뒤 장면이나 설정이 바뀌었습니다. ‘다시 인코딩’을 누르면 반영됩니다.'} 720p 확인용이며 최종 파일은 파일 제작에서 만듭니다.</p>`;if(!d.open)d.showModal();}
 function showCut(m,track,cutId){
   const cuts=track.i2mv_plan?.cuts||[],i=cuts.findIndex(c=>c.id===cutId);if(i<0){box?.open&&box.close();return;}
@@ -227,7 +230,7 @@ export async function mount(track,p,{notify,onChange,onSelect,onJob=()=>{},onTra
       if(b.hasAttribute('data-plan-auto-stop')){const ok=await o.stopAuto();notify(ok?'자동 생성 중지를 요청했습니다. 그리던 컷까지만 정리합니다.':'진행 중인 자동 생성이 없습니다.');}
       if(b.hasAttribute('data-plan-next')||b.hasAttribute('data-plan-prev')){const next=seek(m.focus,b.hasAttribute('data-plan-prev')?-1:1);if(next)focus(next);else notify('검토할 컷이 없습니다. 모든 컷이 승인되었습니다.');}
       if(b.hasAttribute('data-plan-approve-all')){const n=plan.cuts.filter(c=>c.status==='review'&&c.current).length;if(!confirm(`검토 대기 ${n}컷을 모두 승인할까요? 승인한 뒤에도 컷마다 ‘승인 취소’를 누를 수 있습니다.`))return;onTrack(await api('/i2mv/plan/approve-all'));notify(`${n}컷을 승인했습니다. 전체 영상 인코딩으로 흐름을 확인해 보세요.`);}
-      if(b.hasAttribute('data-mv-draft'))await startJob('/i2mv/draft',undefined,'곡 전체를 720p로 인코딩합니다. 끝나면 막대의 ‘▶ 돌려보기’로 재생할 수 있습니다.');
+      if(b.hasAttribute('data-mv-draft'))await startJob('/i2mv/draft',undefined,'곡 전체를 720p로 인코딩합니다. 끝나면 막대의 ‘돌려보기’로 재생할 수 있습니다.');
       if(b.hasAttribute('data-mv-play'))playDraft(track);
       if(b.dataset.mvView){m.lbNext=null;showCut(m,track,b.dataset.mvView);}
       if(b.dataset.cutDraw){const id=b.dataset.cutDraw;m.focus=id;
@@ -247,7 +250,7 @@ export async function mount(track,p,{notify,onChange,onSelect,onJob=()=>{},onTra
       if(b.dataset.mvSelect!==undefined){select(Number(b.dataset.mvSelect));onChange();}
       if(b.dataset.mvUpload!==undefined){const index=Number(b.dataset.mvUpload),input=root.querySelector('[data-mv-file]');input.onchange=()=>{const file=input.files[0];if(file)uploadSlot(index,file);};input.value='';input.click();}
       if(b.dataset.mvRemove!==undefined){const key=m.data.slots[Number(b.dataset.mvRemove)].key;m.versions[key]=(m.versions[key]||0)+1;delete m.data.config.scenes[key];mutate();}
-      if(b.dataset.mvFrame!==undefined){const index=Number(b.dataset.mvFrame),key=m.data.slots[index].key,scene=m.data.config.scenes[key],end=b.dataset.end==='1';const result=await openFraming({src:m.data.assets[scene.asset],title:end?'전체 원본 → 최종 확대 영역':'이미지 구도 조정',ratio:p.aspect,chooseRatio:false,frame:end?scene.end:scene.start,fullStart:end,overlay:p.aspect==='9:16'});if(result&&m.data.config.scenes[key]===scene){const {ratio,...frame}=result;scene[end?'end':'start']=frame;if(end){scene.start={zoom:1,x:50,y:50};scene.framing_version=2;}select(index);mutate();}}
+      if(b.dataset.mvFrame!==undefined){const index=Number(b.dataset.mvFrame),key=m.data.slots[index].key,scene=m.data.config.scenes[key],end=b.dataset.end==='1';const result=await openFraming({src:m.data.assets[scene.asset],title:end?'전체 원본 → 최종 확대 영역':'이미지 구도 조정',ratio:p.aspect,chooseRatio:false,frame:end?scene.end:scene.start,fullStart:end,overlay:p.aspect==='9:16'});if(result){const now=m.data.config.scenes[key],{ratio,...frame}=result;if(now?.asset!==scene.asset){notify('그사이 이 구간의 그림이 바뀌어 적용하지 않았습니다. 다시 열어 주세요.');return;}now[end?'end':'start']=frame;if(end){now.start={zoom:1,x:50,y:50};now.framing_version=2;}select(index);mutate();}}
     }catch(e){notify(e.message);}};
     root.oninput=event=>{const el=event.target;
       if(el.dataset.planInput){m.inputs[el.dataset.planInput]=el.type==='checkbox'?el.checked:el.value;if(el.dataset.planInput==='use_reference')draw();return;}

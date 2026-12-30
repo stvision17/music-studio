@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import gzip
+import hashlib
 import ipaddress
 import json
 import os
@@ -13,15 +15,18 @@ from urllib.parse import quote, urlsplit
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-from studio.media import probe as _probe
+from studio.audio import measure
+from studio.media import decode, probe as _probe
 from studio.project import safe_name
 from studio.reference import reference_library
 from studio.subtitles import parse, to_lrc, validate
-from . import auth, jobs, store
+from . import auth, bitwize_engine, flow, jobs, store, streams, tuner
 from .dsp import Tune, signature
+from .tuner import Settings as TunerSettings
 from .i2mv import rekey_timeline
 from .i2mv_plan import rekey_plan
 
@@ -81,6 +86,9 @@ async def guard(request: Request, call_next):
     elif re.fullmatch(r'/api/catalog/[^/]+/cover', request.url.path) and response.status_code == 200:
         # 공개 커버만: 주소에 ?v=<파일 경로>가 붙어 내용이 바뀌면 주소도 바뀐다
         response.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+    elif re.fullmatch(r'/api/catalog/[^/]+/audio', request.url.path) and request.query_params.get('v') and response.status_code in (200, 206):
+        # 가벼운 사본만 ?v=가 붙는다. 듣는 사람의 브라우저에만 저장해, 숨긴 곡이 중간 서버에 남지 않게 한다
+        response.headers['Cache-Control'] = 'private, max-age=604800'
     elif request.url.path.startswith('/api/'):
         response.headers['Cache-Control'] = 'no-store'
     else:
@@ -120,25 +128,51 @@ def health():
     return {'ok': True, 'instance': os.environ.get('TRAY_INSTANCE', 'suno-studio'), 'version': '2.0.0'}
 
 
+def audio_changed(track, kind):
+    """만들어 둔 영상의 소리가 지금 완성본과 다른가."""
+    made = {o['file']: o for o in track.get('outputs', [])}
+    video, master = made.get(track.get('video_'+kind)), track.get('master')
+    if not video or not master:
+        return False
+    used = (video.get('report') or {}).get('master')
+    if used:
+        return used != master
+    return master in made and made[master]['created'] > video['created']   # 기록을 남기기 전의 영상은 만든 때로 비교한다
+
+
 @app.get('/api/workspace')
-def workspace():
+def workspace(request: Request):
+    body = json.dumps(workspace_state(), ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode()
+    tag = f'"{hashlib.sha1(body).hexdigest()}"'
+    if request.headers.get('if-none-match', '').removeprefix('W/') == tag:
+        return Response(status_code=304, headers={'ETag': tag})   # 바뀐 것이 없으면 2MB를 다시 보내지 않는다
+    headers = {'ETag': tag, 'Vary': 'Accept-Encoding'}
+    if 'gzip' in request.headers.get('accept-encoding', '') and not auth.local_client(request):
+        body, headers['Content-Encoding'] = gzip.compress(body, 5), 'gzip'
+    return Response(body, media_type='application/json', headers=headers)
+
+
+def workspace_state():
     from .video_profiles import KINDS, provenance
     from .distribution import thumb_signature
+    from .ai_image import COMFY_ENABLED
+    from . import comfy
+    comfy_state = comfy.state() if COMFY_ENABLED else None   # 기다릴 수 있으므로 곡 상태를 복사하기 전에 확인한다
     state = store.snapshot()
     for track in state['tracks'].values():
         track['settings'] = Tune(**track['settings']).model_dump()   # 없앤 프리셋 이름을 새 방식으로 보여 준다
         track['settings_signature'] = signature(track['settings'], track.get('reference_file'), track)
-        track['video_status']={kind:{'current':track.get('video_signature_'+kind)==provenance(track,kind),
-                                    'preview_current':track.get('video_preview_signature_'+kind)==provenance(track,kind),
+        signs={kind:provenance(track,kind) for kind in KINDS}
+        track['video_status']={kind:{'current':track.get('video_signature_'+kind)==signs[kind],
+                                    'preview_current':track.get('video_preview_signature_'+kind)==signs[kind],
+                                    'audio_changed':audio_changed(track,kind),
                                     # PC 버전에서 가져온 영상: 웹 설정과 비교할 지문이 없다
                                     'imported':'renders/legacy-' in str(track.get('video_'+kind) or '').replace(chr(92),'/')} for kind in KINDS}
         track['thumbnail_current']=bool(track.get('thumbnail')) and track.get('thumbnail_signature')==thumb_signature(track)
-        track['i2mv_draft_current']=bool(track.get('i2mv_draft')) and track.get('i2mv_draft_signature')==provenance(track,'i2mv')
-    from .ai_image import COMFY_ENABLED
-    from . import comfy
+        track['i2mv_draft_current']=bool(track.get('i2mv_draft')) and track.get('i2mv_draft_signature')==signs['i2mv']
     return {**state, 'references': [r['name'] for r in reference_library()],
-            'comfy': comfy.state() if COMFY_ENABLED else None,
-            'capabilities': {'alignment': (Path(os.environ.get('SUNO_MODEL_DIR', str(store.ROOT/'models')))/'small.pt').exists()}}
+            'comfy': comfy_state,
+            'capabilities': {'external_master': True, 'tuner': not bitwize_engine.missing(), 'alignment': (Path(os.environ.get('SUNO_MODEL_DIR', str(store.ROOT/'models')))/'small.pt').exists()}}
 
 
 async def save_upload(upload, dest):
@@ -197,6 +231,82 @@ async def upload_track(file: UploadFile = File(...), mastered: bool = Form(False
     except Exception:
         shutil.rmtree(folder, ignore_errors=True)   # 빈 곡 폴더를 남기지 않는다
         raise
+
+
+def may_swap(track):
+    """길이가 다른 파일로 통째로 바꿔도 되는 곡: 완성본이 없거나, 음원째 밖에서 만든 것이고 아직 완료·씬 구성 전."""
+    return not track.get('master') or (track.get('premastered') and track.get('master_engine') == 'external' and flow.stage_of(track) < flow.STEPS.index('export')
+                                       and not track.get('i2mv') and not track.get('i2mv_plan'))
+
+
+def swap_source(track_id, dest, check, duration):
+    """곡의 음원을 밖에서 마스터링한 파일로 바꾼다. 가사·Suno 정보는 그대로, 원래 파일도 original_source로 남긴다."""
+    from .suno_link import clean_cues, srt_text
+    with store.LOCK:
+        track = check()
+        if not may_swap(track):
+            raise ValueError('이 곡은 길이가 다른 파일로 바꿀 수 없습니다.')
+        candidate = track.get('bitwize_candidate')
+        text = {}
+        if (track.get('srt') or '').strip() and validate(parse(track['srt']), duration):   # 새 길이를 넘는 자막만 다듬는다
+            text = dict(srt=srt_text(clean_cues(parse(track['srt']), duration)), srt_previous=track['srt'])
+        before = {k: track.get(k) for k in ('audition_source', 'srt', 'srt_previous', 'master', 'master_engine', 'master_report', 'master_signature', 'mp3', 'video',
+                                           'source', 'analysis', 'premastered', 'original_source', 'status', 'cleaned',
+                                           'cleaned_analysis', 'preview', 'preview_metrics', 'residual', 'bitwize_candidate')}
+        store.update(track_id, source=store.relative(dest), original_source=track.get('original_source') or track['source'],
+                     premastered=True, analysis=None, status='analyzing', cleaned=None, cleaned_analysis=None,
+                     preview=None, preview_metrics=None, residual=None, bitwize_candidate=None, master=None, master_engine=None,
+                     master_report=None, master_signature=None, mp3=None, video=None, audition_source=None, **text)
+        try:
+            jobs.submit(track_id, 'analyze')
+        except Exception:
+            store.update(track_id, **before)
+            raise
+        jobs.drop_candidate_folder(track_id, candidate)
+    return store.track(track_id)
+
+
+@app.post('/api/tracks/{track_id}/master-file')
+async def replace_master(track_id: str, file: UploadFile = File(...)):
+    """밖에서 다듬은 음원을 완성본으로 넣거나 바꾼다. 길이가 다르면 may_swap인 곡만 음원째 바꾼다."""
+    suffix = Path(file.filename or '').suffix.lower()
+    if suffix not in AUDIO:
+        raise ValueError('WAV, MP3, FLAC, M4A, OGG, AAC, AIFF 파일을 선택해 주세요.')
+    def check():
+        track = store.track(track_id)
+        if track.get('archived'):
+            raise ValueError('보관된 곡입니다. 복원한 뒤 진행해 주세요.')
+        if not track.get('analysis'):
+            raise ValueError('음원 분석이 끝난 뒤 진행해 주세요.')
+        if _track_jobs(track_id):
+            raise ValueError('이 곡의 작업이 끝난 뒤 다시 해 주세요.')
+        return track
+    length = check()['analysis']['duration']
+    dest = store.folder(track_id)/f'master-{store.uid()}{suffix}'   # 이름이 달라야 영상의 '음원 바뀜' 표시가 나온다
+    try:
+        await save_upload(file, dest)
+        after = await run_in_threadpool(lambda: measure(decode(dest)))
+        if after['lufs'] is None:
+            raise ValueError('소리가 없는 파일입니다.')
+        if abs(after['duration']-length) > .1:
+            if may_swap(check()):   # 길이가 달라도 '완성 음원 올리기'처럼 새로 분석한다. 파일을 잘못 골랐을 때도 다시 바꿀 수 있다
+                return swap_source(track_id, dest, check, after['duration'])
+            raise ValueError(f'길이가 다릅니다(지금 {length:.2f}초, 고른 파일 {after["duration"]:.2f}초). 자막이 어긋나므로 길이가 같은 파일만 쓸 수 있습니다.')
+        with store.LOCK:
+            track = check()
+            jobs.drop_candidate_folder(track_id, track.get('bitwize_candidate'))
+            values = dict(master=store.relative(dest), master_engine='external', mp3=None, video=None,
+                          bitwize_settings=None, bitwize_candidate=None,
+                          master_report=dict(after=after, target_lufs=after['lufs'], imported=True, engine='external',
+                                             note='밖에서 다듬은 음원을 재처리 없이 완성본으로 썼습니다.'))
+            values['master_signature'] = signature(track['settings'], track.get('reference_file'), {**track, **values})
+            store.update(track_id, **values)
+            jobs.add_output(track_id, dest, 'wav', values['master_signature'], values['master_report'])
+    except Exception:
+        dest.unlink(missing_ok=True)
+        raise
+    streams.refresh()
+    return store.track(track_id)
 
 
 class UploadText(BaseModel):
@@ -273,8 +383,8 @@ async def upload_asset(track_id: str, kind: str = Form(...), file: UploadFile = 
             if not 1 <= float(info['format'].get('duration', 0)) <= 900:
                 raise ValueError('기준 음원은 1초~15분이어야 합니다.')
         values = {kind: store.relative(dest)}
-        if kind == 'reference_file' and store.track(track_id).get('master_engine') != 'bitwize':
-            values['master_signature'] = None   # bitwize 완성본은 기준 음원을 쓰지 않으므로 최신 그대로 둔다
+        if kind == 'reference_file' and not store.track(track_id).get('master_engine'):
+            values['master_signature'] = None   # bitwize·튜너·밖에서 만든 완성본은 기준 음원을 쓰지 않으므로 최신 그대로 둔다
         if kind == 'image':
             values['video'] = None
         if kind == 'ai_reference':
@@ -291,7 +401,8 @@ async def upload_asset(track_id: str, kind: str = Form(...), file: UploadFile = 
 
 
 class JobRequest(BaseModel):
-    kind: Literal['analyze', 'preview', 'master', 'mp3', 'align', 'video', 'cleanup', 'bitwize_analyze', 'bitwize']
+    kind: Literal['analyze', 'preview', 'master', 'mp3', 'align', 'video', 'cleanup', 'bitwize_analyze', 'bitwize', 'tuner']
+    tuner: TunerSettings | None = None                     # 사운드 튜너 화면의 값
     settings: Tune | None = None
     genre: str | None = Field(None, max_length=40)          # bitwize: 없으면 스타일 문구에서 고른다
     target: float | None = Field(None, ge=-24, le=-9)       # bitwize: 없으면 장르 프리셋의 target_lufs(없으면 -14)
@@ -320,6 +431,8 @@ def start_job(track_id: str, request: JobRequest):
         raise ValueError('가사를 먼저 입력해 주세요.')
     if request.kind == 'video':
         options = {k: options[k] for k in ('canvas', 'visualizer', 'short')}
+    if request.kind == 'tuner' and not request.tuner:
+        raise ValueError('튜너 설정이 없습니다.')
     if request.kind in ('bitwize_analyze', 'bitwize'):
         # 장르·목표 음량·스타일 문구는 작업을 시작할 때 고정한다. 모르는 장르는 ValueError → 400.
         options = jobs.bitwize_options(request.genre, request.target, request.style_prompt)
@@ -378,6 +491,19 @@ def _track_jobs(track_id, kinds=None):
             and j['status'] in ('queued', 'running') and (kinds is None or j['kind'] in kinds)]
 
 
+@app.post('/api/tracks/{track_id}/srt-restore')
+def restore_srt(track_id: str):
+    """가사 자동 배치 직전의 자막과 지금 자막을 맞바꾼다(한 번 더 누르면 되돌아온다)."""
+    with store.LOCK:
+        track = store.track(track_id)
+        if not track.get('srt_previous'):
+            raise ValueError('되돌릴 이전 자막이 없습니다.')
+        if _track_jobs(track_id, ('align',)):
+            raise ValueError('가사 자동 배치가 끝난 뒤 다시 눌러 주세요.')
+        store.update(track_id, srt=track['srt_previous'], srt_previous=track.get('srt') or None, video=None)
+        return store.track(track_id)
+
+
 @app.post('/api/tracks/{track_id}/bitwize/accept')
 def bitwize_accept(track_id: str):
     """bitwize 후보를 곡의 완성본(master)으로 확정한다."""
@@ -406,6 +532,7 @@ def bitwize_accept(track_id: str):
                      bitwize_settings={'genre': genre, 'target': target,
                                        'style_prompt': candidate.get('style_prompt', '')},
                      bitwize_candidate=None, mp3=None, video=None)
+        streams.refresh()
         return {'track': store.track(track_id)}
 
 
@@ -511,7 +638,7 @@ def media_file(track_id: str, kind: str, download: bool = False, output: str = '
                  'video_preview_shorts','video_preview_playlist','video_preview_lyric','video_preview_lyric_wide','video_preview_lyric_short')
         if kind not in allowed or not track.get(kind):
             raise HTTPException(404, '파일이 아직 없습니다.')
-        file = store.path(track.get('audition_source', track[kind]) if kind == 'source' else track[kind])
+        file = store.path((track.get('audition_source') or track[kind]) if kind == 'source' else track[kind])
     if not file.is_file():
         raise HTTPException(404, '파일을 찾을 수 없습니다.')
     # 목록·작은 칸에 쓰는 이미지는 작은 WebP로(원본은 수 MB)
@@ -524,6 +651,7 @@ def media_file(track_id: str, kind: str, download: bool = False, output: str = '
 
 from .routes import router
 app.include_router(router)
+app.include_router(tuner.router)
 from .aimv import router as aimv_router   # noqa: E402
 app.include_router(aimv_router)
 from .image_routes import router as image_router
@@ -564,4 +692,5 @@ app.mount('/', StaticFiles(directory=STATIC, html=True), name='ui')
 
 if __name__ == '__main__':
     import uvicorn
+    streams.refresh()
     uvicorn.run(app, host=os.environ.get('TRAY_HOST', '127.0.0.1'), port=int(os.environ.get('TRAY_PORT', '9092')))

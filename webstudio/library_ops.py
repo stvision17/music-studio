@@ -13,7 +13,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from . import store
+from . import store, streams
 
 router = APIRouter()
 ACTIVE = ('queued', 'running')
@@ -65,8 +65,7 @@ def track_folder(track_id):
     return folder
 
 
-def relative(path: Path):
-    return str(path.resolve().relative_to(store.DATA.resolve())).replace('\\', '/')
+relative = store.relative
 
 
 def unused_renders(track_id, track, active=None):
@@ -152,6 +151,7 @@ def archive(track_id: str, request: ArchiveRequest):
         if request.archived and busy(track_id):
             raise ValueError('이 음원의 작업이 진행 중입니다. 끝난 뒤 보관해 주세요.')
         store.update(track_id, archived=store.now() if request.archived else None)
+        streams.refresh()   # 보관하면 홈페이지용 사본을 지우고, 복원하면 다시 만든다
         return store.track(track_id)
 
 
@@ -176,6 +176,7 @@ def purge(track_id: str):
             del store.STATE['jobs'][job_id]
         store.save()
     complete = remove_tree(doomed) if doomed.exists() else True
+    streams.refresh()   # 홈페이지용 사본도 지운다
     return {'ok': True, 'freed_bytes': freed, 'complete': complete}
 
 

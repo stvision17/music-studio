@@ -2,7 +2,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
-from . import store, jobs, catalog, flow
+from . import store, jobs, catalog, flow, streams
 from .image_tools import thumbnail
 from .video_profiles import VideoProfile, profile, provenance, canvas, KINDS, LYRIC_KINDS, FONT_NAMES
 from .video_jobs import snapshot_item
@@ -18,9 +18,12 @@ def music_catalog():
 @router.get('/api/catalog/{track_id}/{kind}')
 def catalog_media(track_id:str,kind:Literal['audio','cover'],size:Literal['full','thumb']='full'):
     track=store.track(track_id)
-    if not track.get('visible',True) or track.get('archived'):
+    if not catalog.is_public(track):
         raise HTTPException(404,'음원을 찾을 수 없습니다.')
     if kind=='audio':
+        light=streams.ready(track)
+        if light:
+            return FileResponse(light)
         key=next((k for k in ('mp3','master','audition_source','source') if track.get(k)),None)
     else:
         key=next((k for k in ('album_cover','playlist_image','shorts_image','image') if track.get(k)),None)

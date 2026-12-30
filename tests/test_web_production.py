@@ -5,7 +5,7 @@ import shutil
 import numpy as np
 import pytest
 from PIL import Image
-from test_webstudio import client, upload, run, wait, audio_bytes
+from test_webstudio import client, upload, run, wait, audio_bytes, open_steps
 from webstudio import store, catalog
 from webstudio.video_profiles import defaults
 from studio import media
@@ -186,6 +186,7 @@ def test_catalog_migration_idempotent_preserves_web_edits(client,monkeypatch):
     assert client.get('/api/catalog').json()['songs']==[]
     assert client.get(f"/api/catalog/{t['id']}/audio").status_code==404
     client.patch(f"/api/tracks/{t['id']}",json={'visible':True})
+    open_steps(client,t['id'])
     song=client.get('/api/catalog').json()['songs'][0]
     assert song['finished'] and 'source' not in song and 'master' not in song
     assert client.get(song['audio'],headers={'Range':'bytes=0-31'}).status_code==206

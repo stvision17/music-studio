@@ -68,6 +68,9 @@ def signature(settings, reference_file=None, track=None):
         # 원본은 파일 해시 대신 경로 문자열로 본다(계획 결정). 원본 교체 기능을 만들면 bitwize_engine.signature를 바꿔야 한다.
         from . import bitwize_engine
         return bitwize_engine.signature(chosen['genre'], chosen['target'], track['source'])
+    if track is not None and track.get('master_engine') == 'tuner':
+        # 사운드 튜너 완성본도 튜닝 슬라이더와 무관하다: 튜너 설정과 원본이 같으면 최신이다
+        return hashlib.sha256(json.dumps(['tuner', track.get('tuner_settings'), track.get('source')], sort_keys=True).encode()).hexdigest()[:16]
     if track is not None and track.get('master_engine') == 'external':
         # 밖에서 마스터링을 마친 음원을 그대로 쓴 완성본: 튜닝 슬라이더와 무관하다
         return 'external-'+hashlib.sha256(str(track.get('source')).encode()).hexdigest()[:9]

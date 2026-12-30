@@ -51,7 +51,7 @@ lacks(html, '최고치(True Peak)');  // PASS 항목은 줄에 넣지 않는다
 assert.ok(button(html, 'bitwize-accept')[0].includes('data-id="t1"'));
 lacks(html, 'data-listen-stop');   // 뒤 화면 플레이어용 속성(전역 클릭 처리기가 뒤 화면 오디오로 보낸다)은 팝업에 쓰지 않는다
 has(html, 'data-player-key="j1"');
-has(html, '▶');
+has(html, 'data-bw-play aria-label="재생"><svg'); assert.ok(!/[▶Ⅱ■]/.test(html));
 has(html, '구간 정보는 다시 만들면 생깁니다');   // listen이 없는 이전 후보
 lacks(html, '구간 비교 (원본 3초 → 결과 3초)');
 
@@ -200,7 +200,7 @@ lacks(playerBlock(none), '구간 정보는 다시 만들면 생깁니다');
 assert.equal(bars(bandBars(none.bitwize_candidate.listen)).length, 18);
 // listen이 없는 이전 후보: 플레이어(▶)와 안내, 대역 막대는 비움
 const old = playerBlock(withFile);
-has(old, '▶'); has(old, 'data-player-key="j1"'); has(old, '구간 정보는 다시 만들면 생깁니다');
+has(old, 'data-bw-play aria-label="재생"><svg'); has(old, 'data-player-key="j1"'); has(old, '구간 정보는 다시 만들면 생깁니다');
 has(bitwizeDialog(withFile, {genres}), '<div class="bw-bands" data-bw="bands"></div>');
 // 분석만 한 후보(파일 없음): 플레이어 없음
 const analyzed = {...base, bitwize_candidate: {source: base.source, genre: 'trap', analysis, file: null, listen: null, job_id: 'ja'}};
@@ -232,3 +232,14 @@ has(playerBlock(none), '0.5 dB 넘게 바뀐 곳이 없습니다 (곡이 짧거�
 for (const a of audios(bitwizeDialog(listened, {genres, playerLocked: true}))) { assert.ok(!/\ssrc=/.test(a)); assert.ok(a.includes('preload="none"')); }
 for (const a of audios(bitwizeDialog(listened, {genres, playerLocked: false}))) assert.ok(/\ssrc="/.test(a));
 console.log('bitwize_dialog: all assertions passed');
+
+// 재생 표시는 그림이고, 상태가 바뀔 때만 다시 그린다
+{
+  const {playIcon, icon} = await import('../../webstudio/static/views.js');
+  let writes = 0, html = '';
+  const b = {dataset: {}, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, set innerHTML(v) { writes++; html = v; }};
+  playIcon(b, false, [' 재생', ' 일시 정지']); playIcon(b, false, [' 재생', ' 일시 정지']);
+  assert.equal(writes, 1); assert.equal(html, icon('pause') + ' 일시 정지'); assert.equal(b.attrs['aria-label'], '일시 정지');
+  playIcon(b, true, [' 재생', ' 일시 정지']);
+  assert.equal(writes, 2); assert.equal(html, icon('play') + ' 재생'); assert.equal(b.attrs['aria-label'], '재생');
+}

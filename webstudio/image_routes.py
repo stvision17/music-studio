@@ -101,7 +101,7 @@ def save_timeline(track_id:str,value:TimelineSave):
         timeline=Timeline(**data)
         validate_timeline(track,timeline)
         store.update(track_id,i2mv=timeline.model_dump())
-    return {'ok':True}
+        return {'ok':True,'config':store.track(track_id)['i2mv']}
 
 
 @router.post('/api/tracks/{track_id}/i2mv/images')

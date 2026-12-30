@@ -1,5 +1,5 @@
 // 내맘플리 · 듣는 사람을 위한 페이지: 곡 목록과 폰 모양 리릭 플레이어(곡마다 저장된 리릭 영상 설정대로)
-import {lyricScreen} from '/lyric-screen.js?v=ui-8';
+import {lyricScreen} from '/lyric-screen.js?v=ui-10';
 const $=id=>document.getElementById(id),audio=$('audio'),screen=lyricScreen($('stage'),audio,$('screenBg'));
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const time=v=>`${Math.floor((v||0)/60)}:${String(Math.floor((v||0)%60)).padStart(2,'0')}`;
@@ -29,16 +29,18 @@ function list(){
 function selectSong(index){
   current=(index+songs.length)%songs.length;
   const s=songs[current];
-  audio.src=s.audio;store.set('nmp-song',s.id);
+  audio.src=s.audio;store.set('nmp-song',s.id);store.set('nmp-at',savedAt=0);
   $('backdrop').style.backgroundImage=s.cover?`url("${s.cover}")`:'none';
   screen.setSong(s);
   $('playerTitle').textContent=s.name;
   $('playerStatus').hidden=true;
+  if(media)media.metadata=new MediaMetadata({title:s.name,artist:'내맘플리',artwork:s.cover?[{src:new URL(s.cover,location.href).href}]:[]});
   $('duration').textContent=time(s.duration);$('elapsed').textContent='0:00';$('seek').value=0;
   playerState();
 }
 function playerState(){
   const playing=!audio.paused;
+  if(media)media.playbackState=playing?'playing':'paused';
   document.body.classList.toggle('playing',playing);
   $('toggleIcon').setAttribute('d',playing?PAUSE:PLAY);
   $('toggle').setAttribute('aria-label',playing?'일시정지':'재생');
@@ -46,16 +48,27 @@ function playerState(){
   document.querySelectorAll('.shelf-item').forEach(b=>b.classList.toggle('playing',songs[current]?.id===b.dataset.play));
 }
 function playerError(message){$('playerStatus').textContent=message;$('playerStatus').hidden=false;}
-let playRequest=0;
+// 사파리는 곡 정보를 받기 전의 위치 지정을 버리므로 받은 뒤에 옮긴다
+function resumeAt(at){
+  const src=audio.src;store.set('nmp-at',savedAt=at|0);$('elapsed').textContent=time(at);
+  audio.addEventListener('loadedmetadata',()=>{if(audio.src===src)audio.currentTime=at;},{once:true});
+}
+let playRequest=0,savedAt=0;   // savedAt: 이어듣기용으로 마지막에 저장한 재생 위치(초)
 async function play(index){
   if(!songs.length||index<0)return;
   const request=++playRequest;
   screen.connect();   // 시각화 연결은 재생 버튼을 누른 그 순간에만 된다
   if(index===current&&!audio.paused){audio.pause();return;}
   if(index!==current)selectSong(index);
+  else if(audio.error){const at=audio.currentTime;audio.load();resumeAt(at);}   // 끊겼던 곡은 다시 받아야 살아난다
   try{await audio.play();}catch(error){if(request===playRequest&&error.name!=='AbortError')playerError('재생 버튼을 눌러 다시 시도하세요.');}
   if(request===playRequest)playerState();
 }
+// 잠금화면·이어폰 버튼: 곡 제목·커버와 재생 · 이전 · 다음 · 위치 이동
+const media=window.MediaMetadata&&navigator.mediaSession;
+if(media)for(const [name,run] of Object.entries({play:()=>{if(audio.paused)play(Math.max(0,current));},pause:()=>audio.pause(),
+  previoustrack:()=>previous(),nexttrack:()=>next(),seekto:d=>{audio.currentTime=d.seekTime;}}))try{media.setActionHandler(name,run);}catch{}
+function mediaPosition(){if(media?.setPositionState&&audio.duration>0&&Number.isFinite(audio.duration))media.setPositionState({duration:audio.duration,playbackRate:audio.playbackRate,position:Math.min(audio.currentTime,audio.duration)});}
 function makeOrder(){
   order=songs.map((_,i)=>i);
   if(shuffle){for(let i=order.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[order[i],order[j]]=[order[j],order[i]];}const k=order.indexOf(current);if(k>0)[order[0],order[k]]=[order[k],order[0]];}
@@ -73,7 +86,7 @@ $('repeat').onclick=()=>{repeat={off:'all',all:'one',one:'off'}[repeat];store.se
 modeState();
 
 document.addEventListener('click',e=>{
-  const b=e.target.closest('[data-play]');if(b){play(songs.findIndex(s=>s.id===b.dataset.play));sheet(false);}
+  const b=e.target.closest('[data-play]');if(b){play(songs.findIndex(s=>s.id===b.dataset.play));closeSheet();}
 });
 // 스마트폰: 플레이어 화면은 그대로 두고, '목록'을 누르면 곡 목록·소개·연결을 전체 화면으로 덮어 연다
 function sheet(open){
@@ -81,8 +94,11 @@ function sheet(open){
   document.body.classList.toggle('sheet-open',open);$('openSheet').setAttribute('aria-expanded',String(open));
   if(open){$('page').scrollTop=0;$('closeSheet').focus();}else $('openSheet').focus();
 }
-$('openSheet').onclick=()=>sheet(true);$('closeSheet').onclick=()=>sheet(false);
-document.addEventListener('keydown',e=>{if(e.key==='Escape')sheet(false);});
+// 방문 기록을 하나 쌓아, 휴대폰의 뒤로가기가 사이트를 나가지 않고 목록만 닫게 한다
+const closeSheet=()=>{if(document.body.classList.contains('sheet-open'))history.back();};
+$('openSheet').onclick=()=>{history.pushState({sheet:true},'');sheet(true);};$('closeSheet').onclick=closeSheet;
+addEventListener('popstate',()=>sheet(!!history.state?.sheet));
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet();});
 $('search').addEventListener('input',list);
 // 왼쪽 페이지: 휠 한 번에 한 화면. 곡 목록 안에서는 목록을 먼저 끝까지 내린다
 {const page=$('page'),grid=$('songs'),pages=[...page.querySelectorAll('main > section')];let lock=0;
@@ -103,9 +119,11 @@ $('heroPlay').onclick=()=>play(0);
 $('toggle').onclick=()=>play(Math.max(0,current));
 $('next').onclick=next;$('previous').onclick=previous;
 $('seek').oninput=()=>{if(Number.isFinite(audio.duration))audio.currentTime=Number($('seek').value)/1000*audio.duration;};
-audio.ontimeupdate=()=>{$('elapsed').textContent=time(audio.currentTime);if(Number.isFinite(audio.duration)){$('duration').textContent=time(audio.duration);$('seek').value=audio.currentTime/audio.duration*1000;}};
-audio.onseeked=screen.draw;
+audio.ontimeupdate=()=>{$('lineNow').textContent=songs[current]?.cues?.find(c=>c[0]<=audio.currentTime&&audio.currentTime<c[1])?.[2]||'';if(Math.abs(audio.currentTime-savedAt)>5)store.set('nmp-at',savedAt=audio.currentTime|0);$('elapsed').textContent=time(audio.currentTime);if(Number.isFinite(audio.duration)){$('duration').textContent=time(audio.duration);$('seek').value=audio.currentTime/audio.duration*1000;}};
+audio.onseeked=()=>{screen.draw();mediaPosition();};
+audio.onloadedmetadata=mediaPosition;
 audio.onplay=()=>{playerState();screen.run();};
+audio.onplaying=()=>{$('playerStatus').hidden=true;mediaPosition();};
 audio.onpause=playerState;
 audio.onended=()=>{
   if(repeat==='one'||(repeat==='all'&&songs.length===1)){audio.currentTime=0;audio.play().catch(()=>{});}
@@ -131,6 +149,6 @@ try{
   if(recent.length){$('shelf').innerHTML=recent.map(s=>`<button class="shelf-item" data-play="${s.id}" aria-label="${esc(s.name)} 재생"><span class="shelf-art">${artwork(s)}</span><span class="shelf-name">${esc(s.name)}</span><small>${day(s.created)}</small></button>`).join('');document.querySelector('.shelf').hidden=false;}
   const finished=songs.filter(s=>s.finished).length;
   $('finishedLine').textContent=finished?`지금까지 ${finished}곡을 완성해 올렸습니다.`:'';
-  if(songs.length){const last=songs.findIndex(s=>s.id===store.get('nmp-song'));selectSong(last>=0?last:0);makeOrder();}
+  if(songs.length){const last=songs.findIndex(s=>s.id===store.get('nmp-song')),at=Number(store.get('nmp-at'))||0;selectSong(last>=0?last:0);if(last>=0&&at&&at<songs[last].duration-10)resumeAt(at);makeOrder();}
   else{playerError('아직 올라온 곡이 없습니다.');['heroPlay','toggle','previous','next','shuffle','repeat'].forEach(id=>$(id).disabled=true);$('playerTitle').textContent='곧 첫 곡이 올라옵니다';}
 }catch{$('catalogMessage').textContent='곡 목록을 불러오지 못했습니다. 페이지를 새로 고쳐 주세요.';$('songCount').textContent='';playerError('곡 목록을 불러오지 못했습니다.');}

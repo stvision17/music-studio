@@ -1,5 +1,5 @@
 // bitwize로 한 번에 완성: 팝업 HTML(순수 함수). 곡의 작업 상태와 bitwize_candidate만 보고 그린다.
-import {esc,media,time} from './views.js?v=141';
+import {esc,icon,media,time} from './views.js?v=151';
 export const ISSUE_KO={muddy_low_mids:'저중역이 탁함',harsh_highmids:'고중역이 날카로움',already_dark:'어두운 편',elevated_noise_floor:'잡음 바닥이 높음',clicks_detected:'클릭 있음',sub_rumble:'초저역 울림',empty_audio:'소리 없음'};
 export const CHECK_KO={format:'파일 형식',mono:'모노 호환',phase:'위상',clipping:'클리핑',truepeak:'최고치(True Peak)',clicks:'클릭',silence:'앞뒤 무음',spectral:'주파수 균형'};
 export const VERDICT_KO={PASS:'통과',WARN:'경고',FAIL:'실패'};
@@ -19,7 +19,7 @@ export function qcRows(qc){
   const bad=[...names].filter(n=>['WARN','FAIL'].includes(status(n)));
   const verdict=String(qc.verdict||'').toUpperCase();
   const head=`<p class="bw-qc-head ${esc(verdict.toLowerCase())}"><b>검사: ${esc(VERDICT_KO[verdict]||qc.verdict||'—')}</b> · ${num(qc.lufs)} LUFS · ${num(qc.true_peak_db)} dBTP</p>`;
-  return head+(bad.length?`<ul class="bw-qc-list">${bad.map(n=>`<li class="${esc(status(n).toLowerCase())}"><b>${esc(VERDICT_KO[status(n)])}</b> ${esc(CHECK_KO[n]||n)}${detail(n)?` · ${esc(detail(n))}`:''}</li>`).join('')}</ul>`:'')+(verdict&&verdict!=='PASS'?'<p class="hint">경고·실패여도 들어 보고 괜찮으면 통과시킬 수 있습니다. 예: 24-bit 형식 경고는 소리와 무관합니다.</p>':'');
+  return head+(bad.length?`<ul class="bw-qc-list">${bad.map(n=>`<li class="${esc(status(n).toLowerCase())}"><b>${esc(VERDICT_KO[status(n)])}</b> ${esc(CHECK_KO[n]||n)}${detail(n)?` · ${esc(detail(n))}`:''}</li>`).join('')}</ul>`:'')+(verdict&&verdict!=='PASS'?'<p class="hint">경고·실패여도 들어 보고 괜찮으면 통과시킬 수 있습니다.</p>':'');
 }
 // t: 팝업을 연 곡. genres: 전체 장르(null이면 불러오는 중). missing: 엔진이 없을 때 이유.
 // picked: 스타일 문구에서 고른 결과 {genre,found,fallback}. job: 이 곡의 bitwize 작업(진행 중 또는 마지막 실패).
@@ -91,7 +91,7 @@ export function playerBlock(t,{locked=false}={}){
     :count?`<div class="bw-passages-head"><h4>구간 비교 (원본 3초 → 결과 3초)</h4>${count>1?`<button class="btn small" data-action="bwp-passages">${esc(many)} 구간 이어서 듣기</button>`:''}</div><ol class="bw-passages">${passages.map((p,i)=>`<li><button class="bw-passage" data-action="bwp-passage" data-bw-index="${i}"><b class="bw-pnum">${i+1}</b><span>${esc(passageLabel(p))}</span><small>${esc(time(Number(p.start)))}</small></button></li>`).join('')}</ol>`
     :'<p class="hint">0.5 dB 넘게 바뀐 곳이 없습니다 (곡이 짧거나 조용한 경우도 포함).</p>';
   return `<div class="bw-player" data-bw="player" data-player-key="${esc(key)}"><h3 class="bw-sub">듣기</h3>
-<div class="bw-transport"><button class="btn small bw-play" data-action="bwp-toggle" data-bw-play aria-label="재생">▶</button><span class="bw-time" data-bw-time>0:00 / ${esc(time(dur))}</span><span class="bw-switch" role="group" aria-label="듣는 소리"><button class="btn small" data-action="bwp-use" data-bw-kind="original" aria-pressed="false">원본(같은 음량)</button><button class="btn small active" data-action="bwp-use" data-bw-kind="result" aria-pressed="true">결과</button></span></div>
+<div class="bw-transport"><button class="btn small bw-play" data-action="bwp-toggle" data-bw-play aria-label="재생">${icon('play')}</button><span class="bw-time" data-bw-time>0:00 / ${esc(time(dur))}</span><span class="bw-switch" role="group" aria-label="듣는 소리"><button class="btn small" data-action="bwp-use" data-bw-kind="original" aria-pressed="false">원본(같은 음량)</button><button class="btn small active" data-action="bwp-use" data-bw-kind="result" aria-pressed="true">결과</button></span></div>
 <canvas class="bw-wave" data-bw-wave aria-label="파형. 클릭하면 그 위치로 이동합니다"></canvas>
 ${['original','result'].map(k=>{const u=esc(media(t,k==='original'?'bitwize_original':'bitwize_candidate'));return `<audio data-bw-audio="${k}" data-src="${u}" preload="${locked?'none':'metadata'}"${locked?'':` src="${u}"`}></audio>`;}).join('')}<p class="notice warning bw-notice" data-bw-notice hidden>음원을 불러오지 못했습니다</p>
 ${list}</div>`;

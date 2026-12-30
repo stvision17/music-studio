@@ -12,7 +12,7 @@ from studio import media
 from studio.project import Cue, Project, Track, VideoProfile as DesktopProfile
 from studio.subtitles import parse, validate, write_srt
 from studio.workflow import subtitle_signature, video_signature
-from studio.video import render
+from studio.video import render, video_codec
 from studio.production import export_playlist
 from .video_profiles import VideoProfile,canvas,LYRIC_KINDS
 from .video_composition import compose_image, render_settings
@@ -32,6 +32,8 @@ def prepare(project, item, kind, options, preview, preview_at, cancel,progress=l
     else:
         image = compose_image(item, kind, p, folder/'background.jpg')
     settings = render_settings(item, kind, options)
+    if preview:
+        settings.encoder = 'cpu'   # 한 장뿐이라 그래픽카드를 준비하는 시간이 더 든다
     cues = parse(item['srt']) if item.get('srt', '').strip() else []
     issues = validate(cues, item['duration'])
     if issues:
@@ -71,6 +73,25 @@ def prepare(project, item, kind, options, preview, preview_at, cancel,progress=l
     return track, settings
 
 
+def make(project, tracks, output, settings_list, payload, cancel, progress):
+    if payload.get('playlist'):
+        result, report = export_playlist(project,tracks,loops=payload['loops'],fade_seconds=payload['fade_seconds'],
+                                        name=payload.get('name','내 플레이리스트'),cancel=cancel,
+                                        progress=lambda p:progress(.25+.74*p))
+        for suffix in ('.chapters.txt','.srt','.recipe.json'):
+            source = result.with_suffix(suffix)
+            if source.exists():
+                shutil.copy2(source,output.with_suffix(suffix))
+        result.replace(output)
+    else:
+        preview_at = min(payload.get('preview_at',0),max(0,tracks[0].duration-.1))
+        report = render(project,[tracks[0]],output,settings_list[0],cancel=cancel,
+                        preview_seconds=1 if payload.get('preview') else 0,
+                        preview_start=preview_at if payload.get('preview') else 0,
+                        progress=lambda p:progress(.25+.74*p))
+    return report
+
+
 def main():
     gui = QApplication([])
     payload = json.loads(Path(sys.argv[1]).read_text(encoding='utf-8'))
@@ -93,21 +114,17 @@ def main():
         settings_list.append(settings)
         progress(.25*(i+1)/len(payload['items']))
     project.tracks = tracks
-    if payload.get('playlist'):
-        result, report = export_playlist(project,tracks,loops=payload['loops'],fade_seconds=payload['fade_seconds'],
-                                        name=payload.get('name','내 플레이리스트'),cancel=cancel,
-                                        progress=lambda p:progress(.25+.74*p))
-        for suffix in ('.chapters.txt','.srt','.recipe.json'):
-            source = result.with_suffix(suffix)
-            if source.exists():
-                shutil.copy2(source,output.with_suffix(suffix))
-        result.replace(output)
-    else:
-        preview_at = min(payload.get('preview_at',0),max(0,tracks[0].duration-.1))
-        report = render(project,[tracks[0]],output,settings_list[0],cancel=cancel,
-                        preview_seconds=1 if payload.get('preview') else 0,
-                        preview_start=preview_at if payload.get('preview') else 0,
-                        progress=lambda p:progress(.25+.74*p))
+    try:
+        report = make(project, tracks, output, settings_list, payload, cancel, progress)
+    except RuntimeError:
+        # 시작할 때는 되던 그래픽카드도 메모리가 차면 도중에 실패한다. 여러 곡은 다시 인코딩하지 않고 이어 붙이므로
+        # 두 방식이 섞이지 않게 실패한 곡만이 아니라 작업 전체를 CPU로 다시 만든다.
+        if cancel.is_set() or video_codec(settings_list[0])[1] != 'h264_nvenc':
+            raise
+        for track, settings in zip(tracks, settings_list):
+            settings.encoder = 'cpu'
+            track.video_profiles['playlist'].confirmed = video_signature(track, 'playlist')
+        report = make(project, tracks, output, settings_list, payload, cancel, progress)
     if payload.get('preview'):
         media.ffmpeg(['-i',str(output),'-frames:v','1',str(output.with_suffix('.jpg'))],cancel=cancel)
     # Verify container streams and dimensions before the parent publishes a download.

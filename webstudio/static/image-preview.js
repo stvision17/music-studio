@@ -1,7 +1,8 @@
-import {media} from './views.js?v=141';
-import {layoutOf,px,isLyric} from './lyric-layout.js?v=141';
-import {drawOverlays,overlayNotes} from './screen-overlay.js?v=141';
-import {framingBox,fullImageBox} from './framing.js?v=141';
+import {media} from './views.js?v=151';
+import {layoutOf,px,isLyric} from './lyric-layout.js?v=151';
+import {drawOverlays,overlayNotes} from './screen-overlay.js?v=151';
+import {framingBox,fullImageBox} from './framing.js?v=151';
+import {splitLines,fitSize} from './lyric-lines.js?v=151';
 
 // Local, still-image composition. No audio decoding, render jobs or video requests.
 const images=new Map();
@@ -57,25 +58,7 @@ export function previewSpectrum(track,bars=48){
   const levels=energy.map(e=>clamp((10*Math.log10(Math.max(e,1e-12))+65)/56,0,1));
   return [...levels].reverse().concat(levels);
 }
-function wrap(ctx,text,size,width,font,bold,maxLines){
-  ctx.font=`${bold?'700':'400'} ${size}px "${family(font)}",sans-serif`;
-  const result=[];
-  for(const paragraph of String(text).split('\n')){
-    let line='';
-    for(const char of Array.from(paragraph)){
-      if(line&&ctx.measureText(line+char).width>width){result.push(line.trim());line=char.trimStart();}else line+=char;
-    }
-    if(line)result.push(line.trim());
-  }
-  return result.length?result:[''];
-}
-function fitted(ctx,text,size,width,font,bold,maxLines){
-  let lines=wrap(ctx,text,size,width,font,bold,maxLines);
-  for(let i=0;i<70&&lines.length>maxLines;i++){
-    size*=.94;lines=wrap(ctx,text,size,width,font,bold,maxLines);
-  }
-  return {lines,size};
-}
+const emWidth=(ctx,font,bold)=>text=>{ctx.font=`${bold?'700':'400'} 100px "${family(font)}",sans-serif`;return ctx.measureText(text).width/100;};
 // 크기는 화면 짧은 변 대비 %: unit = 짧은 변/100 픽셀
 let unit=7.2;
 // 현재 구절 음영: 색을 비워 두면 글자색의 보색, 불투명도 기본 50%
@@ -159,10 +142,10 @@ export async function drawImagePreview(track,kind,p,lyricIndex=0,motion=null){
     const x=free?Math.min(high,Math.max(low,w*Number(p.lyric_x)/100)):(left+right)/2;
     const y=h*(isLyric(kind)&&p.lyric_auto_layout?spec.lyric_y:clamp(p.lyric_y,region[1]+3,region[3]-3,79))/100;
     let width=right-left-2*pad;if(free)width=Math.max(1,Math.min(width,2*Math.min(x-low,high-x)-2*pad));
-    let size=clamp(p.font_size,1,15,4.44)*unit;const maxLines=Math.round(clamp(p.lines,1,3,2));
-    const wrapped=Math.max(...cues.map(text=>fitted(ctx,text,size,width,p.font,p.bold,maxLines).lines.length));
+    let size=clamp(p.font_size,1,15,4.44)*unit;const maxLines=Math.round(clamp(p.lines,1,2,2));
+    const em=emWidth(ctx,p.font,p.bold),texts=cues.map(text=>splitLines(text,maxLines,width/size,em)),wrapped=Math.max(...texts.map(lines=>lines.length));
     if(p.neighbors==='stack')size=Math.min(size,(bottom-top)/(5*(wrapped*1.25+.3)));
-    const current=fitted(ctx,cues[index],size,width,p.font,p.bold,maxLines),gap=size*(p.neighbors==='stack'?wrapped*1.25+.3:wrapped*.8+.65);
+    const row=(i,top=size)=>({lines:texts[i],size:fitSize(texts[i],top,width,em)}),current=row(index),gap=size*(p.neighbors==='stack'?wrapped*1.25+.3:wrapped*.8+.65);
     ctx.save();ctx.beginPath();ctx.rect(low,top,high-low,bottom-top);ctx.clip();
     // 줄 음영: 전체 가사(보이는 구절 전체 영역) + 표시 구절(현재 줄)
     if(p.lyric_highlight&&p.lyric_fx_all){const reach=(p.neighbors==='stack'?2:1)*gap+size*wrapped*.7+(clamp(p.outline,0,1,.19)*2+clamp(p.shadow,0,1.5,.19))*unit+2;const a=Math.max(isLyric(kind)?top:0,y-reach),b=Math.min(isLyric(kind)?bottom:h,y+reach);ctx.fillStyle=highlightFill(p);ctx.fillRect(low,a,high-low,b-a);}
@@ -170,7 +153,7 @@ export async function drawImagePreview(track,kind,p,lyricIndex=0,motion=null){
     // 그림자 범위: 표시 구절만 끄면 현재 줄 그림자 없음, 전체를 끄면 앞뒤 구절은 기본 그림자(2px)
     const mainStyle=p.lyric_fx_current===false?{...p,shadow:0}:p,sideStyle=p.lyric_fx_all?p:{...p,shadow:px(2),shadow_color:'#000000'};
     const offsets=p.neighbors==='stack'?[-2,-1,1,2]:p.neighbors==='both'?[-1,1]:p.neighbors==='next'?[1]:[];
-    for(const offset of offsets){if(index+offset<0||index+offset>=cues.length)continue;ctx.save();if(p.neighbors==='stack')ctx.globalAlpha=Math.abs(offset)===1?170/255:95/255;drawText(ctx,fitted(ctx,cues[index+offset],Math.max(8,size-4*factor),width,p.font,p.bold,maxLines),x,y+offset*gap,sideStyle,factor,isLyric(kind)?'#AAB3C2':legacy.neighbor_color||'#9CA3AF');ctx.restore();}
+    for(const offset of offsets){if(index+offset<0||index+offset>=cues.length)continue;ctx.save();if(p.neighbors==='stack')ctx.globalAlpha=Math.abs(offset)===1?170/255:95/255;drawText(ctx,row(index+offset,Math.max(8,size-4*factor)),x,y+offset*gap,sideStyle,factor,isLyric(kind)?'#AAB3C2':legacy.neighbor_color||'#9CA3AF');ctx.restore();}
     drawText(ctx,current,x,y,mainStyle,factor);
     ctx.restore();
     {const half=textWidth(ctx,current.lines,current.size,p)/2,reach=current.lines.length*current.size*.625+(offsets.length?Math.max(...offsets.map(Math.abs))*gap:0);

@@ -1,20 +1,22 @@
-import {media, mediaFile, time, thumb} from './views.js?v=141';
+import {media, mediaFile, playIcon, time, thumb} from './views.js?v=151';
 const audio = document.querySelector('#audio');
 let track=null, mode='source', gainNode=null, context=null, onMode=()=>{}, warning=()=>{};
 const $=id=>document.getElementById(id);
 const MODE_NAMES={source:'원본',cleaned:'Deshimmer 정리본',preview:'튜닝본',master:'완성본',residual:'제거된 노이즈 성분'};
 export const getMode=()=>mode;
 // 들어보기 카드의 재생 버튼도 지금 상태(재생/일시 정지)를 보여 준다
-export function syncListenPlay(){document.querySelectorAll('[data-listen-play]').forEach(b=>{b.textContent=audio.paused?'▶':'Ⅱ';b.setAttribute('aria-label',audio.paused?'재생':'일시 정지');});}
+export function syncListenPlay(){document.querySelectorAll('[data-listen-play]').forEach(b=>playIcon(b,audio.paused));}
 export async function playAudio(){await setup();await audio.play();}
 export function initPlayer(callback, notify) {
   onMode=callback; warning=notify;
   $('playButton').onclick=async()=>{try{if(audio.paused)await playAudio();else audio.pause();}catch{warning('음원을 재생하지 못했습니다. 파일과 서버 연결을 확인해 주세요.');}};
+  // 재생기의 '완성본 · 2:21'을 누르면 원본과 바꿔 듣는다
+  $('playerMode').onclick=()=>{if(track?.master)chooseTrack(track,mode==='master'?'source':'master',true);};
   $('seek').oninput=e=>{if(Number.isFinite(audio.duration))audio.currentTime=audio.duration*Number(e.target.value)/1000;};
   $('volume').oninput=applyGain;
   $('match').onchange=applyGain;
-  audio.onplay=()=>{$('playButton').textContent='Ⅱ';$('playButton').setAttribute('aria-label','일시 정지');syncListenPlay();};
-  audio.onpause=()=>{$('playButton').textContent='▶';$('playButton').setAttribute('aria-label','재생');syncListenPlay();};
+  audio.onplay=()=>{playIcon($('playButton'),false);syncListenPlay();};
+  audio.onpause=()=>{playIcon($('playButton'),true);syncListenPlay();};
   audio.ontimeupdate=()=>{ $('currentTime').textContent=time(audio.currentTime);$('seek').value=audio.duration?audio.currentTime/audio.duration*1000:0;drawWave();};
   audio.onloadedmetadata=()=>{$('duration').textContent=time(audio.duration);};
   audio.onerror=()=>warning('재생 파일을 열지 못했습니다. 서버 연결을 확인해 주세요.');
@@ -33,7 +35,7 @@ function applyGain(){
   const value=gain*Number($('volume').value);
   if(gainNode)gainNode.gain.value=value;else audio.volume=Math.min(1,value);
 }
-export async function chooseTrack(next, nextMode='source', preserve=false){
+export async function chooseTrack(next, nextMode='master', preserve=false){
   const same=track?.id===next?.id;
   const position=preserve&&same?audio.currentTime:0, playing=preserve&&same&&!audio.paused;
   track=next;

@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -54,7 +55,6 @@ def ffmpeg(args, *, cancel=None, cwd=None):
 
 def encode(args, duration, progress, cancel, cwd=None):
     """FFmpeg progress, with stderr on disk so neither pipe can deadlock."""
-    import tempfile
     with tempfile.TemporaryFile() as errors:
         command = [executable('ffmpeg'), '-hide_banner', '-loglevel', 'error', '-nostdin', '-y',
                    '-progress', 'pipe:1', '-stats_period', '0.3', *map(str, args)]
@@ -99,8 +99,11 @@ def duration(path) -> float:
 
 
 def decode(path, rate=48000, cancel=None) -> np.ndarray:
-    raw = ffmpeg(['-i', str(path), '-vn', '-ac', '2', '-ar', str(rate), '-f', 'f32le', 'pipe:1'], cancel=cancel)
-    return np.frombuffer(raw, dtype='<f4').reshape(-1, 2).T.copy()
+    # 통로(pipe)로 받으면 메모리가 모자랄 때 받는 쪽만 죽고 ffmpeg가 끝없이 기다린다. 파일로 받는다
+    with tempfile.TemporaryDirectory(prefix='suno-decode-') as folder:
+        raw = Path(folder)/'audio.f32'
+        ffmpeg(['-i', str(path), '-vn', '-ac', '2', '-ar', str(rate), '-f', 'f32le', str(raw)], cancel=cancel)
+        return np.fromfile(raw, dtype='<f4').reshape(-1, 2).T.copy()
 
 
 def waveform(data: np.ndarray, points=1400):

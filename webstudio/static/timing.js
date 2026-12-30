@@ -1,5 +1,5 @@
-import {esc} from './views.js?v=141';
-import {playAudio} from './player.js?v=141';
+import {esc,playIcon} from './views.js?v=151';
+import {playAudio} from './player.js?v=151';
 
 const stamp = '\\d{1,3}:\\d{2}:\\d{2}[,.]\\d{1,3}';
 const timingLine = new RegExp(`^\\s*(${stamp})\\s*(?:-->|,)\\s*(${stamp})\\s*$`);
@@ -254,8 +254,7 @@ export function mountTiming(track, {persist, notify, saveClip}) {
     const ms = position();
     get('clock').textContent = clock(ms, true);
     get('head').style.left = `${percent(ms)}%`;
-    play.textContent = audio.paused ? '▶ 재생' : 'Ⅱ 일시 정지';
-    play.setAttribute('aria-label', audio.paused ? '재생' : '일시 정지');
+    playIcon(play, audio.paused, [' 재생', ' 일시 정지']);
     const now = cues.find(item => item.start <= ms && ms < item.end);
     if (active !== (now?.id || null)) {
       root.querySelectorAll('.timing-row.playing,.timing-block.playing').forEach(node => node.classList.remove('playing'));
@@ -392,7 +391,10 @@ export function mountTiming(track, {persist, notify, saveClip}) {
   listen(root, 'click', event => {
     const button = event.target.closest('button');
     if (!button || button.matches(':disabled')) return;
-    if (button.dataset.cueRow) select(Number(button.dataset.cueRow));
+    if (button.dataset.cueRow) {
+      select(Number(button.dataset.cueRow));
+      if (event.detail > 0) button.blur();   // 마우스·손가락으로 골랐으면 스페이스가 재생이 되게
+    }
     const action = button.dataset.timing;
     if (!action) return;
     if (!['play', 'locate', 'audition', 'apply-srt', 'reset-srt', 'upload-srt'].includes(action) && raw.value !== tableSrt) {
@@ -427,7 +429,7 @@ export function mountTiming(track, {persist, notify, saveClip}) {
   });
   listen(document, 'keydown', event => {
     if (event.isComposing || event.repeat || document.querySelector('dialog[open]') || event.altKey || event.metaKey) return;
-    const key = event.key.toLowerCase();
+    const key = { KeyI: 'i', KeyO: 'o' }[event.code] || event.key.toLowerCase();   // 한글 입력 상태에서도 I·O
     const typing = event.target.closest('input,textarea,select,[contenteditable]');
     if (!busy && (event.ctrlKey || !typing) && (key === 'i' || key === 'o')) {
       event.preventDefault();

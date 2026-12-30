@@ -372,6 +372,8 @@ def attach(track_id, info, source='suno_wav', overwrite=False):
             else:
                 if track.get('srt') != ready:
                     track['video'] = None
+                    if (track.get('srt') or '').strip():   # 잘못된 링크였으면 '이전 자막으로' 되돌릴 수 있게
+                        track['srt_previous'] = track['srt']
                 track['srt'] = ready
                 suno['timing'] = 'suno' if same else 'suno_diff'
         track['suno'] = suno

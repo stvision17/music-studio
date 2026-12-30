@@ -79,7 +79,7 @@ def render_settings(item, kind, options):
     px = lambda pct: pixels(pct, width, height)
     pt = lambda pct: px(pct)*3/4
     settings.canvas = f'{width}x{height}'
-    settings.encoder = 'cpu'
+    settings.encoder = 'auto'   # 그래픽카드 우선, 쓸 수 없으면 CPU(도중에 실패하면 render_worker가 CPU로 다시)
     settings.fps = 30
     settings.font = p.font
     settings.font_size_pt = pt(p.font_size)

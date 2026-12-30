@@ -96,9 +96,15 @@ input[type=range]::-webkit-slider-thumb { box-sizing: border-box; margin-top: -6
 .nav-item.active::before { content: ''; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px; border-radius: 2px; background: var(--accent); }
 .nav-item > span:first-child { color: var(--text-3); display: grid; place-items: center; }
 .icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-/* 아래쪽 보조 링크(예전 보관함 불러오기 · 외부 접속)는 한 덩어리로 작게: 곡 목록 자리를 넓힌다 */
-.legacy-link { padding: 7px 10px; }
-.legacy-link + .legacy-link { border-top: 0; padding-top: 0; }
+/* 곡 찾기 칸 · 아래 '나의 스튜디오'는 눌러서 메뉴를 연다 */
+#trackFind { flex: 1; min-width: 0; height: 32px; padding: 0 10px; font-size: 13px; }
+.sidebar-heading { gap: 6px; margin: 16px 4px 8px; }
+.sidebar-bottom:hover { color: var(--info); }
+.menu-list { display: grid; gap: 8px; margin-top: 14px; }
+#playerMode { font-size: 12px; color: var(--text-2); text-align: left; padding: 0; }
+#playerMode:hover { color: var(--info); text-decoration: underline; }
+.song-head { display: flex; align-items: center; gap: 10px; }
+.song-head h2 { margin: 0; }
 .nav-item.active > span:first-child { color: var(--accent); }
 .sidebar-heading { letter-spacing: 0; font-size: 12.5px; }
 .track-item { border-radius: var(--radius-xs); position: relative; }
@@ -107,7 +113,6 @@ input[type=range]::-webkit-slider-thumb { box-sizing: border-box; margin-top: -6
 .track-item .track-disc { border-radius: var(--radius-xs); }
 .track-item.selected .track-disc { background: var(--surface-3); color: var(--accent); }
 .track-item .meter { margin-top: 5px; }
-.legacy-link:hover { color: var(--info); }
 .avatar { color: var(--text); }
 
 /* ---------- 상단·머리말 ---------- */
@@ -308,7 +313,7 @@ input[type=password], input[type=search], input[type=email] { width: 100%; min-h
   /* 문서 기준으로 붙어 있던 것들은 칸 기준으로 */
   .steps { position: static; box-shadow: none; }
   .step-dock { position: static; max-height: none; overflow: visible; }
-  .timing-card > .timing-heading { top: 0; }
+  .timing-card > .timing-heading { top: -6px; }   /* 카드 안쪽 여백에서부터 재므로 위로 당긴 6px만큼 빼야 아래 단추를 덮지 않는다 */
   .mv-dock { top: 0; }
   .video-preview-column:not(.i2mv-preview), .i2mv-preview { position: static; }
   .workspace main { min-height: 0; }
@@ -453,7 +458,6 @@ input[type=password], input[type=search], input[type=email] { width: 100%; min-h
 .crumb-name { font-size: 14px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 6ch; }
 .crumb-suno { font-size: 12.5px; white-space: nowrap; flex-shrink: 0; }
 .track-crumb .icon-button { min-width: 28px; min-height: 28px; }
-.privacy-note { display: block; color: var(--text-3); }
 .page-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; min-height: 40px; margin: 0 0 10px; border-bottom: 1px solid var(--line); }
 .page-bar.sub { min-height: 34px; border-bottom: 0; margin-bottom: 8px; }
 .page-bar-main { min-width: 0; display: flex; align-items: center; }
@@ -698,3 +702,42 @@ input[type=password], input[type=search], input[type=email] { width: 100%; min-h
 /* 칸 높이가 auto여도 사진은 칸 안에 맞춘다(원래 크기로 넘치지 않게) */
 .asset-col .asset-picture { position: relative; min-height: 120px; }
 .asset-col .asset-picture img { position: absolute; inset: 0; }
+
+/* ================= 좁은 화면(아이패드 세로 · 휴대폰): 창은 고정, 본문 칸만 스크롤 ================= */
+@media (max-width: 960px) {
+  html, body { height: 100dvh; overflow: clip; }
+  .workspace { height: calc(100dvh - var(--player-h)); padding-bottom: 0; display: flex; flex-direction: column; overflow: clip; }
+  .topbar, #jobsPanel { flex: none; }
+  #jobsPanel { max-height: 25vh; overflow: auto; }
+  .workspace-footer { display: none; }
+  .workspace main { --sticky-top: 0px; flex: 1; min-height: 0; width: 100%; overflow: clip auto; overscroll-behavior: contain; padding-bottom: 76px; }
+  /* 넓은 표는 카드 안에서만 옆으로 밀린다 */
+  .dash-table-wrap, #main .combine-pick, #main .playlist-table, #main > .card[data-pane] { overflow-x: auto; }
+  /* 영상 설정: 미리보기는 위에 붙어 있고 설정만 아래에서 움직인다 */
+  .production-grid > .video-preview-column:not(.i2mv-preview) { order: -1; background: var(--bg); padding-bottom: 8px; }
+  .video-preview-column:not(.i2mv-preview) .card { margin: 0; padding: 10px 12px; }
+  .video-preview-column:not(.i2mv-preview) .render-preview { height: 38dvh; max-height: none; aspect-ratio: auto !important; }
+  .video-preview-column:not(.i2mv-preview) .render-preview canvas { max-height: 38dvh; }
+}
+@media (max-width: 700px) {
+  body { display: flex; flex-direction: column; }
+  .sidebar { flex: none; }
+  .workspace { flex: 1; min-height: 0; height: auto; margin-bottom: var(--player-h); }
+  /* 튜닝 실행 버튼 네 개는 두 줄 두 칸 */
+  .studio-grid .step-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .studio-grid .step-actions .step-job { grid-column: 1 / -1; }
+  .studio-grid .step-actions .btn { white-space: normal; line-height: 1.25; font-size: 13px; }
+  .workspace main { padding-bottom: 128px; }
+  .video-preview-column:not(.i2mv-preview) .render-preview { height: 24dvh; }
+  .video-preview-column:not(.i2mv-preview) :is(.overlay-checks, .hint) { display: none; }
+}
+/* 음원 보관함: 좁은 화면에서는 '자동 완성할 곡' 칸을 곡을 골랐을 때만 */
+@media (max-width: 960px) { .combine-grid > aside:has(#batchPicked .picked-empty) { display: none; } }
+@media (max-width: 700px) { [data-video-kind] { white-space: nowrap; } }
+@media (max-width: 960px) and (min-height: 700px) { .production-grid > .video-preview-column:not(.i2mv-preview) { position: sticky; top: -1px; z-index: 5; } }   /* 낮은 창에서 붙이면 설정이 가려진다 */
+/* 좁은 화면의 음원 보관함: 긴 이름이 커버 밑으로 떨어지지 않게 커버 자리를 따로 둔다 */
+@media (max-width: 960px) {
+  .track-table:not(.compact) .c-name { position: relative; padding-left: 52px; }
+  .track-table:not(.compact) .c-name > .crumb-cover { position: absolute; left: 8px; margin: 0; }
+  .track-table th, .track-table td:not(.c-name) { white-space: nowrap; }
+}

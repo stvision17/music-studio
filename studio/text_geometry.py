@@ -25,7 +25,8 @@ def font_family(family):
     if QApplication.platformName() == 'offscreen' and os.name == 'nt':
         import winreg
         directory = Path(os.environ.get('WINDIR', 'C:/Windows'))/'Fonts'
-        for filename in ('malgun.ttf', 'malgunbd.ttf', 'seguisym.ttf'):
+        # Yu Gothic: 맑은 고딕에 없는 일본 한자와 장음(ー). 굵은 글씨용도 함께 넣어야 한자만 가늘어지지 않는다
+        for filename in ('malgun.ttf', 'malgunbd.ttf', 'YuGothM.ttc', 'YuGothB.ttc', 'seguisym.ttf'):
             if (directory/filename).exists():
                 QFontDatabase.addApplicationFont(str(directory/filename))
         if resolved not in QFontDatabase.families():

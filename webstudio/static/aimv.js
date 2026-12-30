@@ -1,8 +1,8 @@
 // AI 영상 탭: 씬 구성 컷의 타이밍·확정 이미지로 클립마다 LTX 영상을 만든다.
 // 단계: ① 영상 생성(후보로 쌓임) → ② 확정(나머지 후보 삭제) → ③ SR(1080p 다듬기 → 4K). 가사·제목은 파일 제작에서 얹는다.
-import {esc,time} from './views.js?v=141';
-import {videoTabs} from './production.js?v=141';
-import {overlayChecks} from './screen-overlay.js?v=141';
+import {esc,icon,time} from './views.js?v=151';
+import {videoTabs} from './production.js?v=151';
+import {overlayChecks} from './screen-overlay.js?v=151';
 
 const KINDS=['aimv_prompt','aimv_gen','aimv_sr','aimv_prepare'];
 const inputs={},checks={};let hooks=null;
@@ -30,15 +30,15 @@ function dock(t,o){
   const done=count('done'),pct=Math.round(done/clips.length*100),comfy=o.comfy?.running;
   const live=o.kinds.find(k=>KINDS.includes(k));
   return `<div class="mv-dock" role="toolbar" aria-label="AI 영상 클립"><div class="mv-dock-state"><div><b>4K 완료 ${done}/${clips.length}</b><small>확정 ${count('confirmed')} · 후보 검토 ${count('draft')} · 영상 없음 ${count('empty')}</small></div><span class="mv-meter" aria-hidden="true"><i style="width:${pct}%"></i></span>${live?`<span class="mv-live">● ${{aimv_gen:'영상 생성 중',aimv_sr:'SR 진행 중',aimv_prompt:'프롬프트 쓰는 중',aimv_prepare:'LTX 올리는 중'}[live]}</span>`:''}</div>
-  <div class="mv-dock-actions">${live?'<button class="btn small" data-aimv="stop">■ 중지</button>':''}
+  <div class="mv-dock-actions">${live?`<button class="btn small" data-aimv="stop">${icon('stop')} 중지</button>`:''}
   ${prompts.length?`<button class="btn small" data-aimv="prompt-all" ${busy?'disabled':''}>✎ 프롬프트 모두 쓰기 · ${prompts.length}개</button>`:''}
-  ${gen.length?`<button class="btn small primary" data-aimv="gen-all" ${busy||!comfy?'disabled':''} title="영상이 없는 클립을 순서대로 만듭니다. 한 클립에 2~4분">▶ 일괄 영상 생성 · ${gen.length}개 (약 ${Math.ceil(gen.length*3)}분)</button>`:''}
+  ${gen.length?`<button class="btn small primary" data-aimv="gen-all" ${busy||!comfy?'disabled':''} title="영상이 없는 클립을 순서대로 만듭니다. 한 클립에 2~4분">${icon('play')} 일괄 영상 생성 · ${gen.length}개 (약 ${Math.ceil(gen.length*3)}분)</button>`:''}
   <button class="btn small" data-action="finish-flow">파일 제작으로</button>
-  ${sr.length?`<button class="btn small primary" data-aimv="sr-all" ${busy||!comfy?'disabled':''} title="확정한 클립을 1080p로 다듬고 4K로 올립니다. 한 클립에 약 10분">▶ 일괄 SR · ${sr.length}개 (약 ${Math.ceil(sr.length*10/6)/10}시간)</button>`:''}</div></div>`;
+  ${sr.length?`<button class="btn small primary" data-aimv="sr-all" ${busy||!comfy?'disabled':''} title="확정한 클립을 1080p로 다듬고 4K로 올립니다. 한 클립에 약 10분">${icon('play')} 일괄 SR · ${sr.length}개 (약 ${Math.ceil(sr.length*10/6)/10}시간)</button>`:''}</div></div>`;
 }
 function candidateCard(t,c,cand,i,clips){
   const chosen=c.chosen===cand.id,chain=c.part>0&&cand.start_from&&cand.start_from!==prevKey(clips,i);
-  return `<figure class="aimv-cand ${chosen?'chosen':''}"><button class="aimv-thumb" data-aimv="play" data-clip="${c.id}" data-cand="${cand.id}" aria-label="후보 영상 크게 보기"><img src="${fileUrl(t,c,cand.thumb,cand.created)}" alt="" loading="lazy"><span class="aimv-play">▶</span></button>
+  return `<figure class="aimv-cand ${chosen?'chosen':''}"><button class="aimv-thumb" data-aimv="play" data-clip="${c.id}" data-cand="${cand.id}" aria-label="후보 영상 크게 보기"><img src="${fileUrl(t,c,cand.thumb,cand.created)}" alt="" loading="lazy"><span class="aimv-play">${icon('play')}</span></button>
   <figcaption>${chosen?'<b class="mv-badge approved">✓ 확정</b>':''}${chain?'<small class="mv-stale" title="앞 조각의 영상이 바뀌어 이어지는 부분이 맞지 않을 수 있습니다">⚠ 앞 조각과 다를 수 있음</small>':''}
   <span class="row">${chosen?`<button class="text-link" data-aimv="unconfirm" data-clip="${c.id}">확정 취소</button>`:`<button class="btn small primary" data-aimv="confirm" data-clip="${c.id}" data-cand="${cand.id}">확정</button>`}<button class="text-link quiet-link" data-aimv="delete" data-clip="${c.id}" data-cand="${cand.id}">삭제</button></span></figcaption></figure>`;
 }
@@ -46,14 +46,14 @@ function clipBlock(t,o,c,i,clips){
   const busy=o.kinds.length>0,comfy=o.comfy?.running,status=statusOf(c),start=c.frame/30,end=(c.frame+c.frames_out)/30;
   const working=busy&&c.busy,desc=inputs['desc:'+c.id]??c.desc_ko??'',prompt=inputs['prompt:'+c.id]??c.prompt??'';
   if(foldable(c)&&!working&&!(unfold[c.id]??showDone)){const pick=c.sr||(c.candidates||[]).find(x=>x.id===c.chosen);
-    return `<div class="mv-cut aimv-clip ${status} folded" id="aimv-${c.id}"><button class="aimv-thumb" data-aimv="play" data-clip="${c.id}" data-cand="${c.sr?'sr':c.chosen}" aria-label="CLIP ${num(i+1)} 영상 크게 보기"><img src="${fileUrl(t,c,pick.thumb,pick.created)}" alt="" loading="lazy"><span class="aimv-play">▶</span></button>
+    return `<div class="mv-cut aimv-clip ${status} folded" id="aimv-${c.id}"><button class="aimv-thumb" data-aimv="play" data-clip="${c.id}" data-cand="${c.sr?'sr':c.chosen}" aria-label="CLIP ${num(i+1)} 영상 크게 보기"><img src="${fileUrl(t,c,pick.thumb,pick.created)}" alt="" loading="lazy"><span class="aimv-play">${icon('play')}</span></button>
     <div class="aimv-fold-body"><div class="mv-cut-head"><b>CLIP ${num(i+1)}</b><span class="mv-badge approved">${LABEL[status]}${c.sr?.size?` ${c.sr.size.join('×')}`:''}</span><small>${time(start)} – ${time(end)} · ${(c.frames_out/30).toFixed(1)}초</small><button class="text-link" data-aimv="unfold" data-clip="${c.id}" aria-label="CLIP ${num(i+1)} 펼치기">펼치기</button></div>${desc?`<p class="mv-fold-line">${esc(desc)}</p>`:''}</div>
-    ${c.sr?'':`<button class="btn small primary" data-aimv="sr" data-clip="${c.id}" ${busy||!comfy?'disabled':''}>▶ SR · 4K</button>`}</div>`;}
-  const media=c.sr?`<figure class="aimv-cand chosen"><button class="aimv-thumb" data-aimv="play" data-clip="${c.id}" data-cand="sr" aria-label="4K 영상 크게 보기"><img src="${fileUrl(t,c,c.sr.thumb,c.sr.created)}" alt="" loading="lazy"><span class="aimv-play">▶</span></button><figcaption><b class="mv-badge approved">4K ${c.sr.size?.join('×')||''}</b><button class="text-link quiet-link" data-aimv="delete" data-clip="${c.id}" data-cand="sr">4K 삭제</button></figcaption></figure>`
+    ${c.sr?'':`<button class="btn small primary" data-aimv="sr" data-clip="${c.id}" ${busy||!comfy?'disabled':''}>${icon('play')} SR · 4K</button>`}</div>`;}
+  const media=c.sr?`<figure class="aimv-cand chosen"><button class="aimv-thumb" data-aimv="play" data-clip="${c.id}" data-cand="sr" aria-label="4K 영상 크게 보기"><img src="${fileUrl(t,c,c.sr.thumb,c.sr.created)}" alt="" loading="lazy"><span class="aimv-play">${icon('play')}</span></button><figcaption><b class="mv-badge approved">4K ${c.sr.size?.join('×')||''}</b><button class="text-link quiet-link" data-aimv="delete" data-clip="${c.id}" data-cand="sr">4K 삭제</button></figcaption></figure>`
     :(c.candidates||[]).map(cand=>candidateCard(t,c,cand,i,clips)).join('');
   const actions=working?`<span class="hint mv-live">${c.busy==='sr'?'SR 진행 중… (1080p → 4K)':'영상 생성 중…'}</span>`:c.sr?'':
-    `<button class="btn small ${status==='empty'?'primary':''}" data-aimv="gen" data-clip="${c.id}" ${busy||!comfy?'disabled':''}>${status==='empty'?'▶ 영상 생성':'＋ 후보 하나 더 생성'}${needsPrompt(c)?' · 프롬프트부터':''}</button>
-     ${c.chosen?`<button class="btn small primary" data-aimv="sr" data-clip="${c.id}" ${busy||!comfy?'disabled':''}>▶ SR · 4K (약 10분)</button>`:''}`;
+    `<button class="btn small ${status==='empty'?'primary':''}" data-aimv="gen" data-clip="${c.id}" ${busy||!comfy?'disabled':''}>${status==='empty'?icon('play')+' 영상 생성':'＋ 후보 하나 더 생성'}${needsPrompt(c)?' · 프롬프트부터':''}</button>
+     ${c.chosen?`<button class="btn small primary" data-aimv="sr" data-clip="${c.id}" ${busy||!comfy?'disabled':''}>${icon('play')} SR · 4K (약 10분)</button>`:''}`;
   return `<div class="mv-cut aimv-clip ${status}" id="aimv-${c.id}"><div class="mv-cut-head"><b>CLIP ${num(i+1)}</b><span class="mv-badge ${status==='done'||status==='confirmed'?'approved':status==='draft'?'review':''}">${LABEL[status]}</span><small>${time(start)} – ${time(end)} · ${(c.frames_out/30).toFixed(1)}초${c.parts>1?` · 이어지는 장면 ${c.part+1}/${c.parts}`:''}</small>${foldable(c)&&!working?`<button class="text-link" data-aimv="fold" data-clip="${c.id}">접기</button>`:''}</div>
   <div class="aimv-body"><img class="aimv-source" src="${sourceUrl(t,c)}" alt="시작 이미지" loading="lazy" title="씬 구성 확정 이미지${c.part>0?' · 이 조각은 앞 조각의 마지막 프레임에서 시작합니다':''}">
   <div class="aimv-fields"><div class="select-field"><div class="aimv-desc-head"><span>움직임 설명 </span>${c.sr||working?'':`<button class="btn small" data-aimv="prompt" data-clip="${c.id}" ${busy?'disabled':''}>✎ Claude로 프롬프트 쓰기</button>`}</div><textarea data-aimv-desc="${c.id}" rows="2" maxlength="500" aria-label="움직임 설명" ${c.sr?'readonly':''} placeholder="예: 커튼이 바람에 천천히 흔들리고 햇빛이 조금씩 밝아진다. 카메라는 아주 느리게 다가간다.">${esc(desc)}</textarea></div>

@@ -68,5 +68,7 @@ def advance(track_id: str, request: StageRequest):
                 if not request.skip_lyrics:
                     raise ValueError('가사·자막을 저장하거나 ‘가사 없이 진행’을 선택해 주세요.')
                 values['lyrics_skipped'] = True
+        if target == 'export' and not track.get('published_at'):
+            values['published_at'] = store.now()   # 홈페이지에 공개된 날(catalog)
         store.update(track_id, **values)
         return store.track(track_id)

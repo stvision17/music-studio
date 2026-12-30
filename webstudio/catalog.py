@@ -9,7 +9,7 @@ from studio.audio import measure
 from studio.media import decode, Cancelled
 from studio.project import file_hash
 from studio.subtitles import parse, timestamp
-from . import store
+from . import flow, store, streams
 from .dsp import Tune, analyze, recommend, signature
 from .video_profiles import from_legacy
 
@@ -29,17 +29,23 @@ def lyric_style(track):
     return style
 
 
+def is_public(track):
+    """홈페이지에 나오는 곡: '작업 완료'까지 마쳤고, 숨기거나 보관하지 않은 곡."""
+    return track.get('visible',True) and not track.get('archived') and flow.stage_of(track)==flow.LAST
+
+
 def public_catalog():
     songs = []
     for track in store.snapshot()['tracks'].values():
-        if not track.get('visible',True) or track.get('archived') or not track.get('analysis'):
+        if not is_public(track):
             continue
         cover = next((key for key in ('album_cover','playlist_image','shorts_image','image') if track.get(key)),None)
         audio = 'master' if track.get('master') else 'source'
         prefix = '/api/catalog/'+track['id']
+        light = streams.ready(track)
         songs.append(dict(id=track['id'],name=track['name'],duration=track['analysis']['duration'],
                           created=track.get('published_at') or track['created'],finished=bool(track.get('master')),
-                          audio=prefix+'/audio',cover=prefix+'/cover?size=thumb&v='+track[cover].replace('\\','/')+'&t='+str(int(store.path(track[cover]).stat().st_mtime)) if cover and store.path(track[cover]).is_file() else None,
+                          audio=prefix+'/audio'+(f'?v={light.stem}' if light else ''),cover=prefix+'/cover?size=thumb&v='+track[cover].replace('\\','/')+'&t='+str(int(store.path(track[cover]).stat().st_mtime)) if cover and store.path(track[cover]).is_file() else None,
                           description=track.get('description',''),lyrics=track.get('lyrics',''),
                           cues=[[c.start,c.end,c.text] for c in parse(track['srt'])] if (track.get('srt') or '').strip() else [],
                           style=lyric_style(track),
@@ -160,6 +166,7 @@ def submit_import():
             result=migrate_completed(lambda p,m:jobs.progress(job_id,p,m),event)
             with store.LOCK:
                 job.update(status='done',progress=1,message=f"{len(result['added'])}곡 추가 · {len(result['updated'])}곡 보완 · {len(result['skipped'])}곡 이미 등록",result=result,finished=store.now())
+            streams.refresh()
         except Exception as error:
             with store.LOCK:
                 job.update(status='cancelled' if isinstance(error,Cancelled) else 'failed',message=str(error) or '취소되었습니다.',finished=store.now())

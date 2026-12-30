@@ -1,5 +1,6 @@
 // 홈페이지 폰 화면: 곡마다 저장된 리릭 영상 설정(9:16)대로 한 장면을 그린다.
 // 같은 규칙: image-preview.js(작업실 미리보기) · studio/captions.py(가사 이동) · studio/visuals.py(시각화)
+import {splitLines,fitSize} from '/lyric-lines.js?v=1';
 const clamp=(n,min,max,d=min)=>n!=null&&n!==''&&Number.isFinite(Number(n))?Math.max(min,Math.min(max,Number(n))):d;
 const hex=c=>[1,3,5].map(i=>parseInt(String(c).slice(i,i+2),16));
 const rgba=(c,a)=>`rgba(${hex(c).join(',')},${a})`;
@@ -10,17 +11,7 @@ const NEIGHBOR='#AAB3C2',SCROLL=.36,BRIDGE=1.5,LEVEL_OFFSET=7;   // LEVEL_OFFSET
 // 방문자 기기에 영상 글꼴이 없으면 웹 글꼴(Studio Sans)로 그린다
 const font=(name,size,bold,italic)=>`${italic?'italic ':''}${bold?700:400} ${size}px "${name==='맑은 고딕'?'Malgun Gothic':name}", 'Studio Sans', sans-serif`;
 
-function wrap(ctx,text,size,width,st){
-  ctx.font=font(st.font,size,st.bold,st.italic);
-  const out=[];
-  for(const part of String(text).split('\n')){let line='';for(const ch of Array.from(part)){if(line&&ctx.measureText(line+ch).width>width){out.push(line.trim());line=ch.trimStart();}else line+=ch;}if(line)out.push(line.trim());}
-  return out.length?out:[''];
-}
-function fitted(ctx,text,size,width,st,maxLines){
-  let lines=wrap(ctx,text,size,width,st);
-  for(let i=0;i<70&&lines.length>maxLines;i++){size*=.94;lines=wrap(ctx,text,size,width,st);}
-  return {lines,size};
-}
+const emWidth=(ctx,st)=>text=>{ctx.font=font(st.font,100,st.bold,false);return ctx.measureText(text).width/100;};
 function drawText(ctx,lines,size,x,y,st,unit,color=st.color,alpha=1){
   if(alpha<=0)return;
   ctx.save();ctx.globalAlpha=alpha;ctx.font=font(st.font,size,st.bold,st.italic);
@@ -44,7 +35,10 @@ export function lyricScreen(canvas,audio,backdrop){
   let song=null,p=null,cover=null,graph=null,frame=0,cache=null;
 
   // 시각화: 재생 버튼을 누를 때(사용자 동작 안) 한 번 연결한다. 실패하면 막대 없이 재생만 한다.
+  // 아이폰·아이패드는 화면을 끄면 분석 장치(Web Audio)를 멈춰 소리까지 끊긴다: 연결하지 않고 바로 재생한다
+  const direct=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   function connect(){
+    if(direct)return;
     if(graph!==null){graph?.ctx.resume().catch(()=>{});return;}
     try{
       const ac=new (window.AudioContext||window.webkitAudioContext)(),an=ac.createAnalyser();
@@ -62,6 +56,9 @@ export function lyricScreen(canvas,audio,backdrop){
       for(let b=0;b<half;b++){let e=0;for(let k=edges[b];k<edges[b+1]&&k<graph.db.length;k++)if(Number.isFinite(graph.db[k]))e+=Math.pow(10,graph.db[k]/10);
         out[b]=clamp((10*Math.log10(Math.max(e,1e-12))+65+LEVEL_OFFSET)/56,0,1);}
     }
+    else if(!graph&&!audio.paused){   // 분석값이 없으면 재생 위치에 맞춘 잔잔한 움직임
+      const t=audio.currentTime;for(let b=0;b<half;b++)out[b]=.3+.14*Math.sin(t*2.1+b*.55)+.09*Math.sin(t*3.7-b*.9);
+    }
     return [...out].reverse().concat(out);
   }
 
@@ -74,14 +71,14 @@ export function lyricScreen(canvas,audio,backdrop){
     const pad=(clamp(p.outline,0,1,.19)+clamp(p.shadow,0,1.5,.19))*unit+factor;
     const free=p.lyric_x!=null&&!p.lyric_auto_layout,x=free?Math.min(right,Math.max(left,w*p.lyric_x/100)):(left+right)/2;
     let width=right-left-2*pad;if(free)width=Math.max(1,Math.min(width,2*Math.min(x-left,right-x)-2*pad));
-    const cues=song.cues||[],maxLines=Math.round(clamp(p.lines,1,3,2)),stack=p.neighbors==='stack';
+    const cues=song.cues||[],maxLines=Math.round(clamp(p.lines,1,2,2)),stack=p.neighbors==='stack';
     let size=clamp(p.font_size,1,15,4.44)*unit;
-    const wrapped=Math.max(1,...cues.map(c=>fitted(ctx,c[2],size,width,st,maxLines).lines.length));
+    const em=emWidth(ctx,st),texts=cues.map(c=>splitLines(c[2],maxLines,width/size,em)),wrapped=Math.max(1,...texts.map(lines=>lines.length));
     if(stack)size=Math.min(size,(bottom-top)/(5*(wrapped*1.25+.3)));
     const gap=size*(stack?wrapped*1.25+.3:wrapped*.8+.65),y=h*clamp(p.lyric_y,0,100,79)/100;
     const margin=size*wrapped*.7+clamp(p.outline,0,1,.19)*unit*2+clamp(p.shadow,0,1.5,.19)*unit+2,radius=stack?2:1;
     const clip=[left,Math.max(top,y-radius*gap-margin),right,Math.min(bottom,y+radius*gap+margin)];
-    const rows=cues.map(c=>fitted(ctx,c[2],size,width,st,maxLines));
+    const rows=texts.map(lines=>({lines,size:fitSize(lines,size,width,em)}));
     return cache={w,song,unit,factor,x,y,gap,clip,rows,st};
   }
   // 영상과 같은 이동: 다음 가사와 1.5초 안으로 이어지면 다음 줄 시작 0.36초 전부터 한 칸 위로 부드럽게
@@ -132,7 +129,7 @@ export function lyricScreen(canvas,audio,backdrop){
       if(p.visualizer==='wave'){
         ctx.lineWidth=thick;ctx.beginPath();
         if(graph&&!audio.paused)graph.an.getFloatTimeDomainData(graph.wave);
-        for(let i=0;i<128;i++){const v=graph&&!audio.paused?graph.wave[i*16]:0,px=left+i/127*span,py=y+v*h*.035*reach;i?ctx.lineTo(px,py):ctx.moveTo(px,py);}
+        for(let i=0;i<128;i++){const v=audio.paused?0:graph?graph.wave[i*16]:.25*Math.sin(audio.currentTime*3+i*.16),px=left+i/127*span,py=y+v*h*.035*reach;i?ctx.lineTo(px,py):ctx.moveTo(px,py);}
         ctx.stroke();return;
       }
       const count=Math.max(8,Math.min(64,Math.round(Number(p.visualizer_bars)||48)&~1)),cols=p.visualizer==='columns',cell=span/count;
@@ -158,7 +155,6 @@ export function lyricScreen(canvas,audio,backdrop){
     const w=canvas.width,h=canvas.height,unit=w/100,factor=w/1080;
     backdrop.style.filter=`blur(${clamp(p.blur,5,80,10)*cw/1080}px) brightness(${1-clamp(p.darkness,0,.85,.05)})`;
     ctx.clearRect(0,0,w,h);
-    const shade=ctx.createLinearGradient(0,h*.52,0,h*.72);shade.addColorStop(0,'transparent');shade.addColorStop(1,'rgba(0,0,0,.333)');ctx.fillStyle=shade;ctx.fillRect(0,0,w,h);
     {const spec=p.layout.cover,scale=clamp(p.cover_scale,35,150,100)/100,cx=p.cover_x!=null?w*p.cover_x/100:w*spec[0],cy=p.cover_y!=null?h*p.cover_y/100:h*spec[1];
      const ratio=cover?(p.cover_ratio==='original'?cover.width/cover.height:p.cover_ratio.split(':').map(Number).reduce((a,b)=>a/b)):1;
      const bw=Math.min(w*spec[2]*scale,h*spec[3]*scale*ratio),bh=bw/ratio;

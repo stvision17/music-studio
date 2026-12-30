@@ -1,5 +1,6 @@
-import {esc} from './views.js?v=141';
-import {drawOverlays,overlayChecks,fullFrame} from './screen-overlay.js?v=141';
+import {esc} from './views.js?v=151';
+import {counted} from './writes.js?v=151';
+import {drawOverlays,overlayChecks,fullFrame} from './screen-overlay.js?v=151';
 export function framingBox(image,ratio,frame){const sw=Math.min(image.width,image.height*ratio)/frame.zoom,sh=sw/ratio;return [(image.width-sw)*frame.x/100,(image.height-sh)*frame.y/100,sw,sh];}
 export function fullImageBox(image,ratio){const sw=Math.max(image.width,image.height*ratio),sh=sw/ratio;return [(image.width-sw)/2,(image.height-sh)/2,sw,sh];}
 export function openFraming({src,title='이미지 비율과 위치 조정',ratio='original',frame={zoom:1,x:50,y:50},otherFrame=null,fullStart=false,chooseRatio=true,overlay=false}){
@@ -33,6 +34,7 @@ export async function editCover(trackId,kind,ratio='original'){
   const info=await infoResponse.json(),saved=info.crop;
   const result=await openFraming({src:`/api/tracks/${trackId}/image-original/${kind}?v=${info.source_version}`,ratio:saved.ratio||ratio,frame:{zoom:saved.zoom,x:saved.x,y:saved.y},overlay:fullFrame(kind)});
   if(!result)return false;
-  const response=await fetch(`/api/tracks/${trackId}/image-crop`,{method:'POST',headers:{'Content-Type':'application/json','X-Studio-Request':'1'},body:JSON.stringify({kind,source_version:info.source_version,...result})});
+  const options={method:'POST',headers:{'Content-Type':'application/json','X-Studio-Request':'1'},body:JSON.stringify({kind,source_version:info.source_version,...result})};
+  const response=await counted(options,()=>fetch(`/api/tracks/${trackId}/image-crop`,options));
   if(!response.ok){const error=await response.json();throw new Error(error.detail||'이미지 조정을 저장하지 못했습니다.');}return true;
 }

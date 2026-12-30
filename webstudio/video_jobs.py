@@ -97,6 +97,7 @@ def process(job_id, track, kind, options, work, cancel):
             sig = (hashlib.sha256(json.dumps([items,options.get('loops'),options.get('fade_seconds')],sort_keys=True).encode()).hexdigest()[:20]
                    if kind=='playlist_video' else items[0]['signature'])
             report['combined_playlist'] = kind=='playlist_video'
+            report['master'] = store.relative(items[0]['audio'])   # 어느 완성본의 소리인지(server.audio_changed)
             add_output(track['id'],output,'mp4',sig,report)
             for suffix, label in (('.chapters.txt','chapters'),('.srt','srt')):
                 if output.with_suffix(suffix).is_file():

@@ -18,7 +18,7 @@ from studio.finishing import prepare_cleanup
 from studio.loudness import match_loudness
 from studio.reference import prepare_reference, reference_library
 from studio.subtitles import align_lyrics, parse, validate, write_srt
-from . import bitwize_engine, bitwize_genre, bitwize_listen, flow, store
+from . import bitwize_engine, bitwize_genre, bitwize_listen, flow, store, streams
 from .dsp import Tune, analyze, recommend, signature, tune_audio, tune_source
 from .mastering_engines import phaselimiter, vocal_chain
 
@@ -112,13 +112,13 @@ def execute(job_id, track, kind, options, cancel):
         if kind == 'analyze':
             progress(job_id, .1, '파형 · 음량 · 주파수 밸런스 분석 중')
             metrics = analyze(store.path(track['source']), cancel)
-            audition = store.folder(track['id'])/'original-listen.wav'
+            audition = store.folder(track['id'])/f"{store.path(track['source']).stem}-listen.wav"   # 음원을 바꾸면 이름도 바뀌어 앞 소리가 나오지 않는다
             media.ffmpeg(['-i', str(store.path(track['source'])), '-vn', '-ar', '48000', '-ac', '2',
                           '-c:a', 'pcm_s24le', str(audition)], cancel=cancel)
             suggested, reasons = engine_aware(*recommend(metrics, *reference_curve(track['settings'], track)), track['settings'])
+            adopt_premastered(track['id'], metrics)   # 분석보다 먼저: 화면이 '완성본 없는 분석된 곡'을 보는 순간이 없게
             store.update(track['id'], analysis=metrics, suggested=suggested, reasons=reasons, status='ready',
                          audition_source=store.relative(audition))
-            adopt_premastered(track['id'], metrics)
         elif kind == 'cleanup':
             mode=track['settings']['cleanup']
             if mode=='off':
@@ -133,12 +133,18 @@ def execute(job_id, track, kind, options, cancel):
             render_audio(job_id, track, kind, options, work, cancel)
         elif kind in ('bitwize_analyze', 'bitwize'):
             render_bitwize(job_id, track, kind, options, work, cancel)
+        elif kind == 'tuner':
+            from . import tuner
+            tuner.render(job_id, track, options, work, cancel)
         elif kind == 'mp3':
             if not track.get('master'):
                 raise ValueError('먼저 마스터링을 완료해 주세요.')
             progress(job_id, .2, 'MP3 320 kbps 저장 · 인코딩 후 피크 검사')
             result = work / 'master.mp3'
-            report = match_loudness(store.path(track['master']), result, track['master_report']['target_lufs'],
+            # 완성본에서 잰 음량에 맞춘다(가져온 곡은 목표값이 실제 음량과 다를 수 있다)
+            loudness = (track['master_report'].get('after') or {}).get('lufs')
+            report = match_loudness(store.path(track['master']), result,
+                                   track['master_report']['target_lufs'] if loudness is None else loudness,
                                    codec=['-c:a', 'libmp3lame', '-b:a', '320k'], cancel=cancel,
                                    progress=lambda p: progress(job_id, .2+p*.75))
             progress(job_id, .96, 'MP3에 곡 제목·아티스트·앨범 커버 넣는 중')
@@ -155,7 +161,10 @@ def execute(job_id, track, kind, options, cancel):
             report['language'] = language
             text = '\n\n'.join(f'{i+1}\n{__import__("studio.subtitles", fromlist=["timestamp"]).timestamp(c.start)} --> '
                                f'{__import__("studio.subtitles", fromlist=["timestamp"]).timestamp(c.end)}\n{c.text}' for i, c in enumerate(cues))
-            store.update(track['id'], srt=text, lyrics=options['lyrics'], alignment=report)
+            with store.LOCK:   # 바꾸기 직전 자막을 한 벌 남긴다('이전 자막으로')
+                before = store.track(track['id']).get('srt') or ''
+                store.update(track['id'], srt=text, lyrics=options['lyrics'], alignment=report,
+                             srt_previous=before if before.strip() else None)
         elif kind == 'video':
             render_video(job_id, track, options, work, cancel)
         elif kind == 'ai_prompt':
@@ -180,10 +189,12 @@ def execute(job_id, track, kind, options, cancel):
             job = store.STATE['jobs'][job_id]
             # 작업이 남긴 요약(예: 자동 생성 'N컷 완료 · M컷 실패')이 있으면 그대로 보여 준다.
             job.update(status='done', progress=1, message=job.pop('summary', None) or '완료되었습니다.', finished=store.now())
+        if kind in ('master', 'tuner', 'analyze'):   # 완성본이 생기는 작업(분석은 마스터링을 끝내고 올린 음원)
+            streams.refresh()
     except Exception as error:
         cancelled = isinstance(error, media.Cancelled)
-        if kind in BITWIZE_KINDS:
-            # 실패·취소한 bitwize 작업 폴더는 쓸 일이 없다. 상태를 바꾸기 전에 지워서, 끝난 것으로 보일 때는 이미 정리돼 있게 한다.
+        if kind in WORK_KINDS:
+            # 실패·취소한 bitwize·튜너 작업 폴더는 쓸 일이 없다. 상태를 바꾸기 전에 지워서, 끝난 것으로 보일 때는 이미 정리돼 있게 한다.
             drop_job_folder(track['id'], job_id)
         with store.LOCK:
             store.STATE['jobs'][job_id].update(status='cancelled' if cancelled else 'failed',
@@ -398,7 +409,7 @@ def bitwize_options(genre, target, style_prompt):
     return {'genre': genre, 'target': target, 'style_prompt': style_prompt}
 
 
-BITWIZE_KINDS = ('bitwize_analyze', 'bitwize')
+WORK_KINDS = ('bitwize_analyze', 'bitwize', 'tuner')   # 작업 폴더에 큰 임시 파일을 두는 작업
 
 
 def drop_candidate_folder(track_id, candidate, keep=None):
@@ -443,10 +454,31 @@ def _drop_job_folder(track_id, job_id, keep):
 
 
 def sweep_interrupted_bitwize():
-    """서버를 다시 켰을 때 store.recover()가 '중단됨'으로 바꾼 bitwize 작업의 폴더를 지운다(남기는 규칙은 같다)."""
+    """서버를 다시 켰을 때 store.recover()가 '중단됨'으로 바꾼 bitwize·튜너 작업의 폴더를 지운다(남기는 규칙은 같다)."""
     for job_id, job in store.snapshot()['jobs'].items():
-        if job.get('kind') in BITWIZE_KINDS and job.get('status') == 'interrupted':
+        if job.get('kind') in WORK_KINDS and job.get('status') == 'interrupted':
             drop_job_folder(job.get('track_id'), job_id)
+
+
+QC_KO = (('Leading silence:', '앞 무음'), ('Trailing silence:', '뒤 무음'), ('internal gap(s) > 0.5s', '곳에서 0.5초 넘게 소리가 끊김'),
+         ('High-mid spike', '중고음이 튐'), ('tinniness ratio', '비율'), ('Sub-bass very low', '아주 낮은 저음이 적음'), ('No highs', '고음이 거의 없음'))
+
+
+def judge_qc(checked, before):
+    """bitwize 검사는 정상 파일도 모두 '실패'로 낸다. 소리와 무관한 것은 통과로, 클릭은 원본보다 늘었을 때만 경고로 바꾼다."""
+    status, details = dict(checked.get('qc') or {}), dict(checked.get('details') or {})
+    if details.get('format') == 'Format is WAVEX, expected WAV':      # 24-bit WAV의 정상 머리글
+        status['format'], details['format'] = 'PASS', '24-bit WAV'
+    if status.get('truepeak') == 'WARN' and (checked.get('true_peak_db') or 0) <= -1:   # 일부러 -1 dB 바로 아래에 맞춘다
+        status['truepeak'] = 'PASS'
+    if status.get('clicks') in ('WARN', 'FAIL'):                      # 드럼 타격도 클릭으로 센다
+        old, new = int(before.get('click_count') or 0), int(checked.get('click_count') or 0)
+        status['clicks'] = 'WARN' if new > old*1.5+3 else 'PASS'
+        details['clicks'] = f'원본 {old}개 → 완성본 {new}개'
+    for english, korean in QC_KO:
+        details = {k: v.replace(english, korean) if isinstance(v, str) else v for k, v in details.items()}
+    verdict = next((v for v in ('FAIL', 'WARN') if v in status.values()), 'PASS')
+    return {**checked, 'qc': status, 'details': details, 'verdict': verdict}
 
 
 def render_bitwize(job_id, track, kind, options, work, cancel):
@@ -486,7 +518,7 @@ def render_bitwize(job_id, track, kind, options, work, cancel):
         if cancel.is_set():
             raise media.Cancelled()
         progress(job_id, .94, '검사 중')
-        checked = bitwize_engine.qc(result, genre, work / 'qc', cancel=cancel)
+        checked = judge_qc(bitwize_engine.qc(result, genre, work / 'qc', cancel=cancel), analysis)
         progress(job_id, .98, '검사 완료')
         candidate.update(file=store.relative(result), listen_original=store.relative(original), report=report, qc=checked, listen=listen)
     if cancel.is_set():

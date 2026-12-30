@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import shutil
+from functools import cache
 from pathlib import Path, PurePosixPath
 
 from . import library_ops, store
@@ -54,8 +55,8 @@ def _resolve(rel):
         return None
 
 
-def _resolved(paths):
-    return {p for p in (_resolve(r) for r in paths) if p is not None}
+def _resolved(paths, resolve):
+    return {p for p in map(resolve, paths) if p is not None}
 
 
 def _edited(track, edits):
@@ -79,13 +80,15 @@ def plan(track_id, track, active, phases=PHASES):
     """{단계: [{'path', 'bytes', 'reason', 'edits'}]}. 아무것도 지우지 않는다.
     active는 진행 중인 작업 id, phases는 함께 실행할 단계(마지막 안전 검사에만 쓴다)."""
     folder = library_ops.track_folder(track_id)
-    keep = _resolved(keep_set(track))
-    refs = _resolved(library_ops.references(track))
+    known = cache(_resolve)   # 경로 풀기는 디스크를 읽어 느리다. 이 계산 안에서만 한 번 푼 값을 다시 쓴다
+    resolve = lambda rel: known(rel) if isinstance(rel, str) else None
+    keep = _resolved(keep_set(track), resolve)
+    refs = _resolved(library_ops.references(track), resolve)
     steps = {phase: [] for phase in PHASES}
     index = {}
 
     def add(phase, rel, reason, edit=None):
-        path = _resolve(rel)
+        path = resolve(rel)
         if path is None or path == folder or not path.is_relative_to(folder):
             return
         # 1·2단계는 기록을 바꾸지 않으므로 기록이 가리키는 파일은 모두 지키고, 3·4단계는 keep-set을 지킨다.
@@ -107,10 +110,13 @@ def plan(track_id, track, active, phases=PHASES):
 
     # 2단계: 참조된 파일이 있는 작업 폴더 바로 아래의 허용 목록만
     renders = folder/'renders'
-    master = _resolve(track['master']) if track.get('master') else None
+    master = resolve(track['master']) if track.get('master') else None
     if renders.is_dir():
         for job in sorted(renders.iterdir()):
-            if not library_ops.is_job_folder(job) or job.name in active or not any(r.is_relative_to(job.resolve()) for r in refs):
+            if not library_ops.is_job_folder(job) or job.name in active:
+                continue
+            home = job.resolve()
+            if not any(r.is_relative_to(home) for r in refs):
                 continue
             for name in INTERMEDIATE_DIRS:
                 if (job/name).is_dir():
@@ -119,7 +125,7 @@ def plan(track_id, track, active, phases=PHASES):
                 if (job/name).is_file():
                     add(2, library_ops.relative(job/name), REASONS[2])
             original = job/'candidate-original.wav'
-            if master is not None and master.parent == job.resolve() and original.is_file():
+            if master is not None and master.parent == home and original.is_file():
                 add(2, library_ops.relative(original), REASONS[2])   # bitwize 후보가 참조하면 keep-set이 막는다
 
     # 3단계: 마스터링이 확정된 곡만
@@ -158,9 +164,9 @@ def plan(track_id, track, active, phases=PHASES):
     # 함께 실행할 단계의 기록 변경을 마친 뒤에도 남는 기록이 가리키는 파일이면(예: 같은 파일을 가리키는
     # 다른 출력) 그 항목은 통째로 뺀다. 파일도 기록도 그대로 둔다.
     edits = [e for phase in phases for item in steps[phase] for e in item['edits']]
-    still = _resolved(library_ops.references({**track, **_edited(track, edits)}))
+    still = _resolved(library_ops.references({**track, **_edited(track, edits)}), resolve)
     for phase in PHASES:
-        steps[phase] = [i for i in steps[phase] if _resolve(i['path']) not in still]
+        steps[phase] = [i for i in steps[phase] if resolve(i['path']) not in still]
     return steps
 
 

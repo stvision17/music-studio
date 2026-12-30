@@ -112,9 +112,14 @@ Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
 @lru_cache(maxsize=1)
 def nvenc_available():
     try:
-        media.ffmpeg(['-f', 'lavfi', '-i', 'color=s=64x64:d=0.1', '-c:v', 'h264_nvenc', '-f', 'null', '-'])
+        # 인코딩에 1.2GB쯤 쓴다. AI 작업이 그래픽 메모리를 채우고 있으면 그쪽이 몇 배 느려지므로 CPU에 맡긴다
+        free = media.run(['nvidia-smi', '--query-gpu=memory.free', '--format=csv,noheader,nounits'])
+        if int(free.split()[0]) < 2000:
+            return False
+        # 64x64처럼 작은 화면은 그래픽카드가 받지 않아, 쓸 수 있는데도 없다고 나온다
+        media.ffmpeg(['-f', 'lavfi', '-i', 'color=s=256x256:d=0.1', '-c:v', 'h264_nvenc', '-f', 'null', '-'])
         return True
-    except RuntimeError:
+    except (RuntimeError, OSError, ValueError, IndexError):
         return False
 
 
@@ -122,8 +127,18 @@ def video_codec(settings):
     if settings.encoder == 'gpu' and not nvenc_available():
         raise RuntimeError('NVIDIA 인코더를 사용할 수 없습니다. 자동 또는 CPU를 선택하세요.')
     if settings.encoder != 'cpu' and nvenc_available():
-        return ['-c:v', 'h264_nvenc', '-preset', 'p4', '-rc', 'vbr', '-cq', '21', '-b:v', '0']
+        # 아래 CPU 설정보다 화질(VMAF·SSIM)이 낮지 않으면서 파일이 가장 덜 커지는 값
+        return ['-c:v', 'h264_nvenc', '-preset', 'p5', '-rc', 'vbr', '-cq', '25', '-b:v', '0', '-profile:v', 'high']
     return ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-threads', '4']
+
+
+def check_length(path: Path, length: float, name: str):
+    """ffmpeg가 오류 없이 끝나도 화면이나 소리가 중간에 끊긴 파일이 나올 때가 있다."""
+    for stream in media.probe(path)['streams']:
+        made = float(stream.get('duration') or 0)
+        if made < length-.5:
+            part = "화면이" if stream["codec_type"] == "video" else "소리가"
+            raise RuntimeError(f'{name}: 영상의 {part} {made:.0f}초에서 끊겼습니다(전체 {length:.0f}초). PC 메모리가 모자랄 때 생깁니다. 다시 만들어 주세요.')
 
 
 def render(project: Project, tracks: list[Track], output: Path, settings: VideoSettings | None = None,
@@ -162,7 +177,9 @@ def render(project: Project, tracks: list[Track], output: Path, settings: VideoS
             audio = project.path(track.master if track.use_master else track.audio)
             motion=getattr(track,'motion_background',None)
             hold='tpad=stop_mode=clone:stop_duration=1,' if motion else ''
-            filters = [f'[0:v]{hold}format=rgb24,scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={settings.fps},format=rgb24[base]']
+            # 정지 배경은 한 번만 읽고 줄인 뒤 그 한 장을 되풀이한다(-loop 1은 프레임마다 PNG를 다시 푼다). 길이는 아래 -t가 정한다
+            still='' if motion else f'format=rgb24,loop=loop=-1:size=1,setpts=N/({settings.fps}*TB),'
+            filters = [f'[0:v]{hold}format=rgb24,scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,{still}fps={settings.fps},format=rgb24[base]']
             current = 'base'
             if settings.visualizer != 'none':
                 data = media.decode(audio, cancel=cancel)
@@ -179,8 +196,8 @@ def render(project: Project, tracks: list[Track], output: Path, settings: VideoS
             if layer is not None:
                 if not layer.save(str(work/f'titles{i}.png')):
                     raise OSError('제목 이미지를 저장하지 못했습니다.')
-                title_input = ['-loop', '1', '-framerate', str(settings.fps), '-i', f'titles{i}.png']
-                filters.append(f'[{current}][2:v]overlay=format=rgb:shortest=1[titled]')
+                title_input = ['-i', f'titles{i}.png']   # overlay가 마지막 장을 끝까지 되풀이한다
+                filters.append(f'[{current}][2:v]overlay=format=rgb[titled]')
                 current = 'titled'
             filters.append(f'[{current}]{RGB_TO_VIDEO}[vout]')
             audio_map = '1:a:0'
@@ -190,13 +207,14 @@ def render(project: Project, tracks: list[Track], output: Path, settings: VideoS
                 filters.append(f'[{audio_input}]afade=t=in:st=0:d={edge},afade=t=out:st={length-edge}:d={edge}[afaded]')
                 audio_map = '[afaded]'
             segment = work / f'segment{i}.mp4'
-            background_input=['-i',str(project.path(motion))] if motion else ['-loop','1','-framerate',str(settings.fps),'-i',f'image{i}.png']
+            background_input=['-i',str(project.path(motion))] if motion else ['-framerate',str(settings.fps),'-i',f'image{i}.png']
             args = ['-filter_complex_threads', '2', *background_input,
                     '-i', str(audio), *title_input, '-filter_complex', ';'.join(filters), '-map', '[vout]',
                     '-map', audio_map, *(['-ss', str(preview_start)] if preview_start else []), '-t', str(length),
                     *codec, *VIDEO_COLOR_ARGS, '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '256k', '-ar', '48000', '-ac', '2',
                     '-video_track_timescale', '30000', str(segment)]
             media.encode(args, length, lambda p, idx=i: progress(.8*(idx+p)/len(tracks)), cancel, cwd=work)
+            check_length(segment, length, track.name)
             segments.append(segment)
         final = work / 'final.mp4'
         total = sum(durations) - fade*(len(tracks)-1)

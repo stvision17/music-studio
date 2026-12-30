@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import socket
 import subprocess
 import threading
 import time
@@ -77,6 +78,8 @@ def _request(path, data=None, timeout=10, body=None, content_type=None):
 
 def running():
     try:
+        # 꺼져 있으면 0.3초 안에 안다. 켜져 있으면 바빠도 접속은 바로 되므로 응답은 2초까지 기다린다
+        socket.create_connection((urllib.parse.urlparse(URL).hostname, PORT), timeout=.3).close()
         _request('/system_stats', timeout=2)
         return True
     except (urllib.error.URLError, OSError, ValueError):
@@ -184,7 +187,8 @@ def last_log_line():
 def probe(max_age=2.0):
     """화면 갱신용 가동 확인(짧게 캐시)."""
     if time.monotonic()-_cache['at'] > max_age:
-        _cache.update(at=time.monotonic(), running=running())
+        alive = running()
+        _cache.update(at=time.monotonic(), running=alive)   # 확인이 끝난 시각부터 센다
     return _cache['running']
 
 

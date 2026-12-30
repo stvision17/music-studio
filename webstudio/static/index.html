@@ -6,21 +6,21 @@
 <meta name="description" content="만드는 건 내 맘대로, 듣는 건 너 맘대로. 내맘플리가 만든 노래를 듣는 곳.">
 <title>내맘플리 — hoon's music studio</title>
 <link rel="icon" href="/icon.svg">
-<link rel="stylesheet" href="/fonts.css?v=1"><link rel="stylesheet" href="/home.css?v=ui-11">
+<link rel="stylesheet" href="/fonts.css?v=2"><link rel="stylesheet" href="/home.css?v=ui-15">
 </head>
 <body>
 <div class="backdrop" id="backdrop" aria-hidden="true"></div>
 <div class="page" id="page">
 <header class="site-head">
   <a class="brand" href="/"><img src="/icon.svg" alt="" width="34" height="34"><span>내맘플리<small>hoon's music studio</small></span></a>
-  <nav aria-label="페이지 안 이동"><a href="#music">곡 목록</a><a href="#about">소개</a><a href="#elsewhere">연결</a><a class="studio-link" href="/studio">작업실</a></nav>
+  <nav aria-label="페이지 안 이동"><a href="#music">곡 목록</a><a href="#about">소개·링크</a><a class="studio-link" href="/studio">작업실</a></nav>
   <button class="sheet-close" id="closeSheet" aria-label="목록 닫고 플레이어로"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.4 5 5 6.4 10.6 12 5 17.6 6.4 19l5.6-5.6 5.6 5.6 1.4-1.4-5.6-5.6L19 6.4 17.6 5 12 10.6z"/></svg></button>
 </header>
 <main>
   <section class="hero">
     <div class="hero-copy">
       <h1>만드는 건 내 맘대로,<br>듣는 건 너 맘대로.</h1>
-      <p>커피 마실 때, 멍하니 있을 때, 괜히 잠이 안 올 때. 부담 없이 틀어 두세요. 한 곡쯤 마음에 남으면 그걸로 충분합니다.</p>
+      <p>커피 마실 때, 멍하니 있을 때, 괜히 잠이 안 올 때. 부담 없이 틀어 두세요. 한&nbsp;곡쯤 마음에 남으면 그걸로 충분합니다.</p>
       <div class="hero-actions"><button class="primary" id="heroPlay">처음부터 듣기</button><a class="secondary" href="#music">곡 목록 보기</a></div>
     </div>
     <div class="shelf" hidden><h2 class="shelf-title" id="shelfTitle">새로 올라온 곡</h2><div class="shelf-row" id="shelf" aria-labelledby="shelfTitle"></div></div>
@@ -38,15 +38,14 @@
   </section>
 
   <section id="about" class="about-section">
-    <h2>가사를 쓰고, 노래를 만들고, 여기에 걸어 둡니다.</h2>
+   <div class="about-body">
     <div class="about-copy">
+    <h2>가사를 쓰고, 노래를 만들고, 여기에 걸어 둡니다.</h2>
       <p>내 마음대로 가사 쓰고 노래 만드는 내맘플리입니다. 떠오르는 문장을 가사로 옮기고, 그날의 마음에 어울리는 소리를 찾습니다. 취향껏 만들다 보면 누군가의 하루에도 맞는 곡이 하나쯤 나오지 않을까 기대합니다.</p>
       <p>이 페이지는 작은 작업실에서 다듬어 완성한 곡을 모아 두는 곳입니다. 편하게 틀어 두고, 마음에 드는 곡이 있으면 잠시 머물러 주세요.</p>
       <p class="about-count" id="finishedLine"></p>
     </div>
-  </section>
-
-  <section id="elsewhere" class="elsewhere">
+    <div class="elsewhere">
     <h2>다른 곳에서도 들을 수 있어요</h2>
     <ul class="links">
       <li><a href="https://www.youtube.com/@내맘Ply" target="_blank" rel="noopener noreferrer"><strong>YouTube</strong><span>영상과 함께 듣는 내맘플리 채널</span><small>새 창</small></a></li>
@@ -54,6 +53,8 @@
       <li><a href="https://www.instagram.com/mymply/" target="_blank" rel="noopener noreferrer"><strong>Instagram</strong><span>리릭 영상과 새 소식 (@mymply)</span><small>새 창</small></a></li>
       <li><a href="https://suno.com/@hoons81" target="_blank" rel="noopener noreferrer"><strong>Suno</strong><span>새 노래가 먼저 올라오는 곳 (@hoons81)</span><small>새 창</small></a></li>
     </ul>
+    </div>
+   </div>
     <footer class="site-foot"><span>내맘플리 © <span id="year"></span></span><a href="/studio">작업실로</a></footer>
   </section>
 </main>
@@ -62,11 +63,12 @@
 <section class="phone" aria-label="음악 플레이어">
   <div class="screen">
     <div class="screen-bg" id="screenBg" aria-hidden="true"></div>
-    <div class="screen-top"><span class="screen-brand">내맘플리</span><button class="list-toggle" id="openSheet" aria-label="곡 목록·소개·연결 열기" aria-controls="page" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h12v2H3z"/></svg>목록</button></div>
+    <div class="screen-top"><span class="screen-brand">내맘플리</span><button class="list-toggle" id="openSheet" aria-label="곡 목록·소개·링크 열기" aria-controls="page" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h12v2H3z"/></svg>목록</button></div>
     <div class="stage-area"><canvas class="stage" id="stage" aria-hidden="true"></canvas></div>
     <p class="sr-only" id="playerTitle" aria-live="polite">곡을 고르세요</p>
     <p id="playerStatus" class="player-message" role="status" hidden></p>
     <div class="controls">
+      <p class="line-now" id="lineNow" aria-hidden="true"></p>
       <div class="timeline"><span id="elapsed">0:00</span><input id="seek" type="range" min="0" max="1000" value="0" aria-label="재생 위치"><span id="duration">0:00</span></div>
       <div class="transport">
         <button id="shuffle" class="mode" aria-pressed="false" aria-label="셔플"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04z"/></svg></button>
@@ -79,6 +81,6 @@
   </div>
   <audio id="audio" preload="metadata"></audio>
 </section>
-<script type="module" src="/home.js?v=ui-13"></script>
+<script type="module" src="/home.js?v=ui-16"></script>
 </body>
 </html>

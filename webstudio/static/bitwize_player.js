@@ -1,6 +1,6 @@
 // bitwize 팝업 안의 플레이어: <audio> 두 개(원본(같은 음량)·결과)를 같은 위치로 맞춰 하나만 소리 낸다.
 // 블록 HTML은 bitwize.js의 playerBlock()이 만든다. 이 모듈은 그 블록에 붙어(attach) 재생과 화면 갱신만 한다.
-import {time} from './views.js?v=141';
+import {playIcon,time} from './views.js?v=151';
 
 const SEG = 3;   // 구간 비교: 원본 3초 → 결과 3초
 let root = null, audio = {original: null, result: null}, urls = {}, which = 'result';
@@ -24,7 +24,7 @@ function tick() {
 function render(s) {
   if (!root) return;
   const play = root.querySelector('[data-bw-play]');
-  if (play) { play.textContent = s.paused ? '▶' : 'Ⅱ'; play.setAttribute('aria-label', s.paused ? '재생' : '일시 정지'); }
+  if (play) playIcon(play, s.paused);
   const t = root.querySelector('[data-bw-time]');
   if (t) t.textContent = `${time(s.time)} / ${time(s.duration)}`;
   root.querySelectorAll('[data-bw-kind]').forEach(b => { const on = b.dataset.bwKind === s.which; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); });
