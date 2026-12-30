@@ -7,9 +7,9 @@ from webstudio.server import app
 
 TRACE = '''Traceback (most recent call last):
   File "<frozen runpy>", line 198, in _run_module_as_main
-  File "E:\\webServer\\SunoStudio\\webstudio\\render_worker.py", line 33, in prepare
+  File "C:\\app\\webstudio\\render_worker.py", line 33, in prepare
     image = compose_image(item, kind, p, folder/'background.jpg')
-  File "E:\\webServer\\SunoStudio\\webstudio\\video_composition.py", line 28, in compose_image
+  File "C:\\app\\webstudio\\video_composition.py", line 28, in compose_image
     raise ValueError('쇼츠 배경 이미지를 먼저 등록해 주세요.')
 ValueError: 쇼츠 배경 이미지를 먼저 등록해 주세요.
 '''

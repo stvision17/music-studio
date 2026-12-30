@@ -1,9 +1,10 @@
 param([switch]$RecoverWorkspace)
 $ErrorActionPreference = 'Stop'
-$sourceRoot = 'E:\codex\Suno'
-$targetRoot = 'E:\webServer\SunoStudio'
-$manager = 'E:\webServer\ServerTray\ServerTray.exe'
-$servers = Get-Content 'E:\webServer\ServerTray\servers.json' -Raw | ConvertFrom-Json
+if (!$env:STUDIO_HOME -or !$env:TRAY_HOME) { throw 'Set STUDIO_HOME (deployed studio) and TRAY_HOME (ServerTray) first' }
+$sourceRoot = Split-Path $PSScriptRoot
+$targetRoot = $env:STUDIO_HOME
+$manager = Join-Path $env:TRAY_HOME 'ServerTray.exe'
+$servers = Get-Content (Join-Path $env:TRAY_HOME 'servers.json') -Raw | ConvertFrom-Json
 $entry = $servers | Where-Object Id -eq 'suno'
 if (!$entry -or $entry.ServerRoot -ne $targetRoot -or $entry.Port -ne 9092) { throw 'Unexpected server registration' }
 try { $state = Invoke-RestMethod 'http://127.0.0.1:9092/api/workspace' }
@@ -13,7 +14,7 @@ catch {
 }
 if (@($state.jobs.PSObject.Properties.Value | Where-Object status -in 'running','queued').Count) { throw 'Wait for current music jobs before deploying' }
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-$backupRoot = "E:\webServer\backups\hoons-v2-$stamp"
+$backupRoot = Join-Path (Split-Path $targetRoot) "backups\hoons-v2-$stamp"
 New-Item -ItemType Directory -Path $backupRoot -Force | Out-Null
 $control = Start-Process -FilePath $manager -ArgumentList '--control stop suno' -WindowStyle Hidden -PassThru
 $control.WaitForExit()
@@ -34,5 +35,5 @@ try {
 $health = Invoke-RestMethod 'http://127.0.0.1:9092/api/health' -TimeoutSec 10
 if (!$health.ok -or $health.version -ne '2.0.0') { throw 'Updated server health failed' }
 $files = Get-ChildItem -LiteralPath @((Join-Path $sourceRoot 'webstudio'),(Join-Path $sourceRoot 'studio')) -File -Recurse | Where-Object Extension -ne '.pyc' | ForEach-Object { @{path=$_.FullName.Substring($sourceRoot.Length+1);sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash} }
-@{deployedAt=(Get-Date).ToString('o');source=$sourceRoot;target=$targetRoot;backup=$backupRoot;health=$health;files=$files;authorizedBy='User requested music studio updates including single-song i2MV, image framing, typography, visualization and album navigation on existing webServer'} | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $targetRoot 'deployment.json') -Encoding utf8
+@{deployedAt=(Get-Date).ToString('o');source=$sourceRoot;target=$targetRoot;backup=$backupRoot;health=$health;files=$files;authorizedBy='User requested music studio updates including single-song i2MV, image framing, typography, visualization and album navigation on existing server'} | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $targetRoot 'deployment.json') -Encoding utf8
 Write-Output "Updated hoon's music studio: http://localhost:9092 — backup $backupRoot"

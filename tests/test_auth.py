@@ -89,18 +89,18 @@ def test_changing_password_logs_out_other_devices(client):
 
 
 def test_requests_through_router_count_as_external(tmp_path, monkeypatch):
-    """공유기가 포트포워드 요청의 출발지를 192.168.50.1로 바꿔 넘기는 환경."""
+    """공유기가 포트포워드 요청의 출발지를 192.168.1.1로 바꿔 넘기는 환경."""
     monkeypatch.setattr(store, 'DATA', tmp_path)
     monkeypatch.setattr(store, 'STATE', {'tracks': {}, 'jobs': {}})
-    monkeypatch.setattr(auth, '_forwarders', {'192.168.50.1'})
+    monkeypatch.setattr(auth, '_forwarders', {'192.168.1.1'})
     def request(host, server_host):
         return Request({'type': 'http', 'client': (host, 1), 'headers': [(b'host', server_host.encode())],
                         'method': 'GET', 'path': '/'})
-    assert not auth.local_client(request('192.168.50.1', 'studio.example.com:9092'))
-    assert not auth.local_client(request('192.168.50.1', '192.168.50.51:9092'))   # Host를 내부 주소로 속여도 외부
-    assert not auth.local_client(request('192.168.50.23', '192.168.50.51:9092'))  # 내부망 기기도 로그인해야 한다
+    assert not auth.local_client(request('192.168.1.1', 'studio.example.com:9092'))
+    assert not auth.local_client(request('192.168.1.1', '192.168.1.51:9092'))   # Host를 내부 주소로 속여도 외부
+    assert not auth.local_client(request('192.168.1.23', '192.168.1.51:9092'))  # 내부망 기기도 로그인해야 한다
     auth.set_password('music-1234')
-    with TestClient(app, client=('192.168.50.1', 5000), base_url='http://studio.example.com:9092',
+    with TestClient(app, client=('192.168.1.1', 5000), base_url='http://studio.example.com:9092',
                     follow_redirects=False) as c:
         assert c.get('/').status_code == 200 and c.get('/api/health').status_code == 200
         assert c.get('/studio').headers['location'] == '/login?next=/studio'
@@ -115,8 +115,8 @@ def test_public_paths_and_ip_detection(monkeypatch):
         return Request({'type': 'http', 'client': (host, 1), 'headers': [], 'method': 'GET', 'path': '/'})
     assert auth.local_client(request('127.0.0.1')) and auth.local_client(request('::1'))
     assert auth.local_client(request('::ffff:127.0.0.1'))
-    # 비밀번호 없이 쓰는 곳은 이 PC뿐: 내부망 기기, NAS·터널(192.168.50.10)도 외부로 본다
-    for outside in ('192.168.50.10', '::ffff:192.168.50.10', '10.1.2.3', '203.0.113.7', '8.8.8.8', '100.101.102.103', '2001:db8::1', '172.32.0.1', 'garbage'):
+    # 비밀번호 없이 쓰는 곳은 이 PC뿐: 내부망 기기, NAS·터널(192.168.1.10)도 외부로 본다
+    for outside in ('192.168.1.10', '::ffff:192.168.1.10', '10.1.2.3', '203.0.113.7', '8.8.8.8', '100.101.102.103', '2001:db8::1', '172.32.0.1', 'garbage'):
         assert not auth.local_client(request(outside)), outside
 
 
@@ -129,15 +129,15 @@ def test_static_paths_need_known_file_type():
 
 @pytest.fixture
 def tunnel(tmp_path, monkeypatch):
-    """NAS(192.168.50.10)의 터널이 넘겨주는 요청. 공유기는 192.168.50.1."""
+    """NAS(192.168.1.10)의 터널이 넘겨주는 요청. 공유기는 192.168.1.1."""
     monkeypatch.setattr(store, 'DATA', tmp_path)
     monkeypatch.setattr(store, 'DB', tmp_path/'workspace.json')
     monkeypatch.setattr(store, 'STATE', {'tracks': {}, 'jobs': {}})
     monkeypatch.setattr(auth, '_fails', {})
-    monkeypatch.setattr(auth, '_forwarders', {'192.168.50.1'})
-    monkeypatch.setattr(auth, '_proxies', {'192.168.50.10'})
+    monkeypatch.setattr(auth, '_forwarders', {'192.168.1.1'})
+    monkeypatch.setattr(auth, '_proxies', {'192.168.1.10'})
     auth.set_password('music-1234')
-    def make(host='192.168.50.10'):
+    def make(host='192.168.1.10'):
         return TestClient(app, client=(host, 5000), base_url='http://music.example.com', headers=HEADERS,
                           follow_redirects=False)
     return make
@@ -152,7 +152,7 @@ def test_tunnel_http_redirects_to_https_and_https_gets_hsts(tunnel):
         login = c.post('/api/auth/login', json={'password': 'music-1234'}, headers={'X-Forwarded-Proto': 'https'})
         assert login.status_code == 200 and 'secure' in login.headers['set-cookie'].lower()
     # 공유기 포트포워드가 보낸 전달 헤더는 믿지 않는다
-    with tunnel('192.168.50.1') as c:
+    with tunnel('192.168.1.1') as c:
         r = c.get('/', headers={'X-Forwarded-Proto': 'http'})
         assert r.status_code == 200 and 'strict-transport-security' not in r.headers
         login = c.post('/api/auth/login', json={'password': 'music-1234'}, headers={'X-Forwarded-Proto': 'https'})
@@ -170,7 +170,7 @@ def test_tunnel_lockout_is_per_visitor_ip(tunnel):
         assert c.post('/api/auth/login', json={'password': 'music-1234'},
                       headers={'CF-Connecting-IP': '198.51.100.9'}).status_code == 200
     # 터널이 아닌 곳(공유기 포트포워드, 다른 내부망 기기)에서 헤더를 바꿔도 잠금을 피할 수 없다
-    for peer in ('192.168.50.1', '192.168.50.23'):
+    for peer in ('192.168.1.1', '192.168.1.23'):
         with tunnel(peer) as c:
             for i in range(5):
                 c.post('/api/auth/login', json={'password': 'wrong'}, headers={'CF-Connecting-IP': f'198.18.0.{i}'})
@@ -183,9 +183,9 @@ def test_trusted_proxies_read_from_data_folder(tmp_path, monkeypatch):
     monkeypatch.delenv('SUNO_TRUSTED_PROXIES', raising=False)
     monkeypatch.setattr(auth, '_proxies', None)
     assert auth.trusted_proxies() == set()
-    (tmp_path/'trusted_proxies.txt').write_text('# NAS 터널\n192.168.50.10, 10.0.0.2\n', encoding='utf-8')
+    (tmp_path/'trusted_proxies.txt').write_text('# NAS 터널\n192.168.1.10, 10.0.0.2\n', encoding='utf-8')
     monkeypatch.setattr(auth, '_proxies', None)
-    assert auth.trusted_proxies() == {'192.168.50.10', '10.0.0.2'}
+    assert auth.trusted_proxies() == {'192.168.1.10', '10.0.0.2'}
 
 
 def test_security_headers(client):

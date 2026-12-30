@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = Path(os.environ.get('SUNO_DATA_DIR', str(ROOT / 'web-data'))).resolve()
-LEGACY = Path(os.environ.get('SUNO_LEGACY_LIBRARY', r'E:\codex\Suno\Library')).resolve()
+LEGACY = Path(os.environ.get('SUNO_LEGACY_LIBRARY', str(ROOT/'Library'))).resolve()
 LOCK = threading.RLock()
 DATA.mkdir(parents=True, exist_ok=True)
 DB = DATA / 'workspace.json'

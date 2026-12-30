@@ -27,3 +27,6 @@ web-data/
 *.flac
 *.aiff
 .env
+
+# 이 PC의 경로가 들어가는 파일(prepare_web_deploy.py가 만듦)
+tools/web-deploy/suno-entry.json

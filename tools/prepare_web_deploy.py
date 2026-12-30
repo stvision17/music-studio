@@ -1,11 +1,13 @@
 """Prepare a reviewable ServerTray extension without touching the live manager."""
 from pathlib import Path
 import json
+import os
 import shutil
 
 ROOT = Path(__file__).resolve().parents[1]
 STAGE = ROOT/'tools'/'web-deploy'
-MANAGER = Path(r'E:\webServer\ServerTray')
+MANAGER = Path(os.environ['TRAY_HOME'])      # ServerTray 폴더
+HOME = Path(os.environ['STUDIO_HOME'])       # 배포된 작업실 폴더
 STAGE.mkdir(exist_ok=True)
 for name in ['Server.cs', 'SettingsWindow.cs', 'ServerTray.cs', 'HiddenServer.cs', 'ServerTray.ico', 'Build.ps1']:
     shutil.copy2(MANAGER/name, STAGE/name)
@@ -25,7 +27,7 @@ if 'Kind == "suno"' not in text:
                 start.EnvironmentVariables["TRAY_INSTANCE"] = Instance;
                 start.EnvironmentVariables["SUNO_DATA_DIR"] = DataRoot;
                 start.EnvironmentVariables["SUNO_MODEL_DIR"] = Path.Combine(ServerRoot, "models");
-                start.EnvironmentVariables["SUNO_LEGACY_LIBRARY"] = @"E:\\codex\\Suno\\Library";
+                start.EnvironmentVariables["SUNO_LEGACY_LIBRARY"] = Environment.GetEnvironmentVariable("SUNO_LEGACY_LIBRARY") ?? Path.Combine(ServerRoot, "Library");
             }
             else
             {
@@ -48,9 +50,9 @@ text = text.replace('server.Kind == "hanja" ? 1 : 2;', 'server.Kind == "hanja" ?
 text = text.replace('(index == 1 ? "hanja" : "seupjak")', '(index == 1 ? "hanja" : index == 3 ? "suno" : "seupjak")')
 text = text.replace("hoon's music lab", "hoon's music studio")
 path.write_text(text,encoding='utf-8-sig')
-entry = dict(Id='suno',Name="hoon's music studio",Executable=r'E:\webServer\SunoStudio\.venv\Scripts\python.exe',
-             Port=9092,BasePath='',Instance='suno-studio',ServerRoot=r'E:\webServer\SunoStudio',
-             WebRoot=r'E:\webServer\SunoStudio\webstudio\static',Kind='suno',AutoStart=True,
-             NetworkAccess=True,DataRoot=r'E:\webServer\SunoStudio\data')
+entry = dict(Id='suno',Name="hoon's music studio",Executable=str(HOME/'.venv'/'Scripts'/'python.exe'),
+             Port=9092,BasePath='',Instance='suno-studio',ServerRoot=str(HOME),
+             WebRoot=str(HOME/'webstudio'/'static'),Kind='suno',AutoStart=True,
+             NetworkAccess=True,DataRoot=str(HOME/'data'))
 (STAGE/'suno-entry.json').write_text(json.dumps(entry,ensure_ascii=False,indent=2),encoding='utf-8')
 print('Staged manager:', STAGE)

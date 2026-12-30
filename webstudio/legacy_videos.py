@@ -1,4 +1,4 @@
-"""PC 버전(E:\\codex\\Suno\\Library)에서 만든 쇼츠·플레이리스트 영상을 웹 보관함 결과로 가져온다.
+"""PC 버전(Library 폴더)에서 만든 쇼츠·플레이리스트 영상을 웹 보관함 결과로 가져온다.
 
 처음 완성곡을 옮길 때(catalog.migrate_completed)는 영상 파일과 결과 기록을 복제하지 않았다.
 - 쇼츠: project.json outputs의 kind='shorts' 파일(short_mov/<곡 이름>_쇼츠*.mp4) → 해당 곡의 최신 1개

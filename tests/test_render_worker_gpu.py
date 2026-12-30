@@ -89,7 +89,7 @@ def test_failure_on_the_cpu_is_reported_as_before(job, monkeypatch):
 
 @pytest.mark.parametrize('free,usable', [(b'9000\r\n', True), (b'1500\r\n', False), (b'[N/A]\r\n', False), (b'', False), (None, False)])
 def test_card_is_used_only_with_room_to_spare_and_a_picture_it_accepts(monkeypatch, free, usable):
-    """AI 작업이 메모리를 채웠거나 그래픽카드가 없으면 CPU. 64x64로 물으면 RTX 3060도 거절해 늘 CPU로 만들었다."""
+    """AI 작업이 메모리를 채웠거나 그래픽카드가 없으면 CPU. 64x64로 물으면 요즘 그래픽카드도 거절해 늘 CPU로 만들었다."""
     asked = []
 
     def run(command, **options):

@@ -1,9 +1,9 @@
 $ErrorActionPreference = 'Stop'
-$managerRoot = 'E:\webServer\ServerTray'
-$stageRoot = 'E:\codex\Suno\tools\web-deploy'
+if (!$env:TRAY_HOME) { throw 'Set TRAY_HOME (ServerTray) first' }
+$managerRoot = $env:TRAY_HOME
+$stageRoot = Join-Path $PSScriptRoot 'web-deploy'
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-$backupRoot = "E:\webServer\backups\music-studio-name-$stamp"
-if ([IO.Path]::GetFullPath($managerRoot) -ne 'E:\webServer\ServerTray') { throw 'Unexpected manager path' }
+$backupRoot = Join-Path (Split-Path $managerRoot) "backups\music-studio-name-$stamp"
 if (!(Test-Path -LiteralPath "$stageRoot\ServerTray.exe")) { throw 'Build staged manager first' }
 New-Item -ItemType Directory -Path $backupRoot | Out-Null
 foreach ($name in @('servers.json','presets.json','Server.cs','SettingsWindow.cs','ServerTray.exe')) {

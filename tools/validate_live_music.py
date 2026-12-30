@@ -1,6 +1,7 @@
 """Read-only deployment acceptance receipt, including original-master checks."""
 import hashlib
 import json
+import os
 import sys
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -8,7 +9,8 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from studio import media
 
 BASE='http://127.0.0.1:9092'
-DATA=Path(r'E:\webServer\SunoStudio\data')
+DATA=Path(os.environ['STUDIO_HOME'])/'data'      # 배포된 작업실 폴더
+LIBRARY=Path(__file__).resolve().parents[1]/'Library'
 def get(path):
     with urlopen(BASE+path,timeout=20) as response:
         return json.load(response)
@@ -16,14 +18,14 @@ def get(path):
 state=get('/api/workspace')
 public=get('/api/catalog')
 checks=[]
-legacy=json.loads(Path(r'E:\codex\Suno\Library\내 음원 보관함\project.json').read_text(encoding='utf-8-sig'))
+legacy=json.loads((LIBRARY/'내 음원 보관함'/'project.json').read_text(encoding='utf-8-sig'))
 records={t['id']:t for t in legacy['tracks']+legacy.get('archived_tracks',[])}
 for t in state['tracks'].values():
     origin=t.get('legacy_origin')
     if not origin:
         continue
     output=next(o for o in t['outputs'] if 'desktop-master' in o['file'])
-    old=Path(r'E:\codex\Suno\Library')/origin['project']/records[origin['track_id']]['master']
+    old=LIBRARY/origin['project']/records[origin['track_id']]['master']
     actual=hashlib.sha256((DATA/output['file']).read_bytes()).hexdigest()
     expected=hashlib.sha256(old.read_bytes()).hexdigest()
     assert actual==expected==origin['master_sha256']

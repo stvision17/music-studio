@@ -1,13 +1,13 @@
 $ErrorActionPreference = 'Stop'
-$sourceRoot = 'E:\codex\Suno'
-$targetRoot = 'E:\webServer\SunoStudio'
-$managerRoot = 'E:\webServer\ServerTray'
+if (!$env:STUDIO_HOME -or !$env:TRAY_HOME) { throw 'Set STUDIO_HOME (deployed studio) and TRAY_HOME (ServerTray) first' }
+$sourceRoot = Split-Path $PSScriptRoot
+$targetRoot = $env:STUDIO_HOME
+$managerRoot = $env:TRAY_HOME
 $stageRoot = Join-Path $sourceRoot 'tools\web-deploy'
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-$backupRoot = Join-Path 'E:\webServer\backups' "suno-web-$stamp"
+$backupRoot = Join-Path (Join-Path (Split-Path $targetRoot) 'backups') "suno-web-$stamp"
 
-# Explicit, fixed deployment roots; no removal of libraries or runtime data.
-if ([IO.Path]::GetFullPath($targetRoot) -ne 'E:\webServer\SunoStudio') { throw 'Unexpected deployment path' }
+# No removal of libraries or runtime data.
 if (!(Test-Path -LiteralPath (Join-Path $stageRoot 'ServerTray.exe'))) { throw 'Build staged manager first' }
 $servers = @(Get-Content -LiteralPath (Join-Path $managerRoot 'servers.json') -Raw | ConvertFrom-Json)
 if ($servers | Where-Object { $_.Port -eq 9092 -and $_.Id -ne 'suno' }) { throw 'Port 9092 already registered' }
@@ -61,5 +61,5 @@ $start.WaitForExit()
 if ($start.ExitCode) { throw 'Suno start failed; see ServerTray logs' }
 $health = Invoke-RestMethod -Uri 'http://127.0.0.1:9092/api/health' -TimeoutSec 10
 if (!$health.ok -or $health.instance -ne 'suno-studio') { throw 'Health check failed' }
-@{ deployedAt=(Get-Date).ToString('o'); source=$sourceRoot; target=$targetRoot; backup=$backupRoot; health=$health; authorizedBy='User requested E:\webServer deployment and server registration' } | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $targetRoot 'deployment.json') -Encoding utf8
+@{ deployedAt=(Get-Date).ToString('o'); source=$sourceRoot; target=$targetRoot; backup=$backupRoot; health=$health; authorizedBy='User requested deployment and server registration' } | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $targetRoot 'deployment.json') -Encoding utf8
 Write-Output "Deployed hoon's music studio: http://localhost:9092 — backup: $backupRoot"

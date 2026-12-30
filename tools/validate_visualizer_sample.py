@@ -14,7 +14,7 @@ from webstudio.render_worker import prepare
 from webstudio.video_profiles import profile
 
 root=Path(__file__).resolve().parents[1]
-data=Path(r'E:\webServer\SunoStudio\data')
+data=Path(os.environ['STUDIO_HOME'])/'data'      # 배포된 작업실 폴더
 state=json.loads((data/'workspace.json').read_text(encoding='utf-8'))
 track=next(t for t in state['tracks'].values() if t['name']=='오늘의 시작')
 out=root/'validation'/'visualizer-sample'

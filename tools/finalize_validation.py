@@ -25,7 +25,7 @@ r = json.loads(report_path.read_text(encoding='utf-8'))
 r['ffmpeg_audio'] = json.loads((root/'validation'/'ffmpeg-audio.json').read_text(encoding='utf-8'))
 r['core_tests'] = {'passed': 10, 'failed': 0}
 r['date'] = '2026-10-20'
-r['environment'] = {'os': 'Windows', 'python': '3.12', 'gpu': 'NVIDIA GeForce RTX 3060 12GB',
+r['environment'] = {'os': 'Windows', 'python': '3.12', 'gpu': 'NVIDIA 12GB',
                     'alignment': 'Whisper small, CUDA', 'video': 'h264_nvenc, AAC'}
 r['originals_sha256'] = 'all verified after production'
 r['visual_review'] = ['Korean captions', 'previous/current/next', 'current/next', 'equalizer bars', 'waveform', 'landscape playlist']
@@ -40,8 +40,8 @@ text = '''# 검증 결과 — 2026-10-20
 
 ## 실행과 보관 위치
 
-- 실행: `E:\\codex\\Suno\\Suno Studio.exe` 또는 `Start Studio.cmd`
-- 프로젝트: `E:\\codex\\Suno\\Library\\회색이 오는 바다 - 검증 프로젝트`
+- 실행: `Suno Studio.exe` 또는 `Start Studio.cmd`
+- 프로젝트: `Library\\회색이 오는 바다 - 검증 프로젝트`
 - 결과 폴더: 프로젝트 아래 `masters`, `subtitles`, `videos`
 - 세부 수치: `validation/report.json`
 

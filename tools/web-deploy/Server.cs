@@ -171,7 +171,7 @@ namespace ServerTray
                 start.EnvironmentVariables["TRAY_INSTANCE"] = Instance;
                 start.EnvironmentVariables["SUNO_DATA_DIR"] = DataRoot;
                 start.EnvironmentVariables["SUNO_MODEL_DIR"] = Path.Combine(ServerRoot, "models");
-                start.EnvironmentVariables["SUNO_LEGACY_LIBRARY"] = @"E:\codex\Suno\Library";
+                start.EnvironmentVariables["SUNO_LEGACY_LIBRARY"] = Environment.GetEnvironmentVariable("SUNO_LEGACY_LIBRARY") ?? Path.Combine(ServerRoot, "Library");
             }
             else
             {
