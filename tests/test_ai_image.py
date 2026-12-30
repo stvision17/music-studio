@@ -49,11 +49,10 @@ def claude(monkeypatch):
 
 @pytest.fixture
 def fakes(monkeypatch):
-    calls = {'prompts': [], 'requests': [], 'free': 0}
+    calls = {'prompts': [], 'requests': []}
     monkeypatch.setattr(ai_image, 'COMFY_ENABLED', True)
     monkeypatch.setattr(comfy, 'model_installed', lambda: True)
     monkeypatch.setattr(comfy, 'running', lambda: True)   # ComfyUI 가동 중
-    monkeypatch.setattr(comfy, 'free', lambda: calls.__setitem__('free', calls['free']+1))
     def generate(prompt, width, height, seed, cancel=None, timeout=900, negative='', reference=None, edit=False, characters=()):
         calls['prompts'].append((prompt, width, height))
         calls.setdefault('details', []).append({'negative': negative, 'reference': reference})
@@ -236,7 +235,7 @@ def test_comfy_engine_can_be_switched_off_and_never_contacted(client, claude, mo
     status = client.get('/api/ai-image/status').json()
     assert status['comfy_enabled'] is False and 'comfy' not in status and status['claude'] is True
     r = client.post('/api/tracks/t/ai-images', json={'engine': 'comfy', 'target': 'shorts_image', 'style': 'watercolor'})
-    assert r.status_code == 400 and '꺼져' in r.json()['detail']
+    assert r.status_code == 400 and '연결되어 있지 않' in r.json()['detail']
     assert not store.STATE['jobs']
 
 
@@ -272,7 +271,7 @@ def test_comfy_engine_when_unlocked(client, fakes):
     assert r.status_code == 200, r.text
     assert wait(client, r.json()['id'])['status'] == 'done'
     track = client.get('/api/workspace').json()['tracks']['t']
-    assert len(track['ai_images']) == 2 and fakes['free'] == 1
+    assert len(track['ai_images']) == 2
     assert {p[1:] for p in fakes['prompts']} == {(896, 1600)}                      # 9:16 쇼츠 · Qwen 크기
     assert {c['engine'] for c in track['ai_images']} == {'comfy'}
     assert 'watermark' in fakes['details'][0]['negative'] and 'Qwen Image' in fakes['requests'][0]
@@ -308,12 +307,12 @@ def test_engine_follows_comfy_state_and_start_stop_routes(client, fakes, codex, 
     """ComfyUI 가동 중이면 ComfyUI만, 꺼져 있으면 Codex만. 가동·종료는 버튼(API)으로 한다."""
     add()
     r = client.post('/api/tracks/t/ai-images', json={'engine': 'codex', 'target': 'shorts_image', 'style': 'watercolor'})
-    assert r.status_code == 400 and 'Codex 생성은 꺼져' in r.json()['detail']          # 가동 중 → Codex 막힘
+    assert r.status_code == 400 and 'Codex 생성은 꺼져' in r.json()['detail']          # 연결됨 → Codex 막힘
     assert client.get('/api/workspace').json()['comfy']['state'] == 'running'
     monkeypatch.setattr(comfy, 'running', lambda: False)
     comfy._cache['at'] = 0.0
     r = client.post('/api/tracks/t/ai-images', json={'engine': 'comfy', 'target': 'shorts_image', 'style': 'watercolor'})
-    assert r.status_code == 400 and 'ComfyUI 서버가 꺼져' in r.json()['detail']          # 꺼짐 → ComfyUI 막힘
+    assert r.status_code == 400 and '연결되어 있지 않' in r.json()['detail']          # 끊김 → ComfyUI 막힘
     calls = []
     monkeypatch.setattr(comfy, 'start', lambda: calls.append('start'))
     monkeypatch.setattr(comfy, 'stop', lambda: calls.append('stop'))
@@ -341,19 +340,16 @@ def test_comfy_state_phases(monkeypatch):
 
 
 def test_comfy_launch_failure_is_reported_quickly(monkeypatch, tmp_path):
-    """가동 직후 실행기가 바로 꺼지면 4분을 기다리지 않고 실패를 알린다."""
-    monkeypatch.setattr(comfy, 'ROOT', tmp_path)
-    (tmp_path/'logs').mkdir()
-    (tmp_path/'logs'/'suno-studio-launch.log').write_text('\x1b[31mRuntimeError: CUDA out of memory\x1b[0m\n', encoding='utf-8')
+    """연결 직후 터널이 바로 끊기면 4분을 기다리지 않고 실패를 알린다."""
+    monkeypatch.setattr(comfy, 'TUNNEL_LOG', tmp_path/'tunnel.log')
+    (tmp_path/'tunnel.log').write_text('user@server: Permission denied (publickey).\n', encoding='utf-8')
     monkeypatch.setitem(comfy._phase, 'name', 'starting')
     monkeypatch.setitem(comfy._phase, 'since', __import__('time').monotonic())
-    monkeypatch.setitem(comfy._phase, 'pid', 4242)
-    monkeypatch.setattr(comfy, 'process_alive', lambda pid: True)
-    assert comfy.state()['state'] == 'starting'                                       # 실행기가 살아 있으면 계속 대기
-    monkeypatch.setattr(comfy, 'process_alive', lambda pid: False)
+    monkeypatch.setattr(comfy, 'tunnel_dead', lambda: False)
+    assert comfy.state()['state'] == 'starting'                                       # 터널이 살아 있으면 계속 대기
+    monkeypatch.setattr(comfy, 'tunnel_dead', lambda: True)
     result = comfy.state()
-    assert result['state'] == 'stopped' and '시작되자마자 종료' in result['error'] and 'CUDA out of memory' in result['error']
-    assert '\x1b' not in result['error']
+    assert result['state'] == 'stopped' and '바로 끊겼습니다' in result['error'] and 'Permission denied' in result['error']
 
 
 def test_comfy_start_blocked_while_codex_is_drawing(client, monkeypatch):

@@ -3,7 +3,7 @@
 단계: ① 영상 생성(LTX 초안 960×544, 후보로 쌓임) → ② 확정(후보 하나만 남기고 나머지 삭제)
       → ③ SR(LTX 2단계로 1080p 다듬기 → RTX Video Super Resolution 4K, 30fps로 맞춤).
 SR이 끝나면 그 클립의 초안·시작 그림·1080p 중간 파일을 지운다(4K만 남김). 가사·제목 합성은 파일 제작 단계에서 한다.
-ComfyUI(로컬, 무료)만 쓴다. 작업은 스튜디오의 다른 작업과 별도의 줄에서 하나씩 돈다(몇 시간 걸릴 수 있음).
+ComfyUI 서버(무료)만 쓰고, 4K 업스케일은 이 PC의 그래픽카드로 한다. 작업은 스튜디오의 다른 작업과 별도의 줄에서 하나씩 돈다(몇 시간 걸릴 수 있음).
 """
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ import random
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
@@ -35,7 +36,6 @@ DRAFT = {'16:9': (960, 544), '9:16': (544, 960)}
 UHD = {'16:9': (3840, 2160), '9:16': (2160, 3840)}
 GRAPH = Path(__file__).parent/'workflows'/'ltx_i2v_api.json'
 RTX_SCRIPT = Path(__file__).parent/'workflows'/'aimv_rtx.py'
-COMFY_PYTHON = Path(os.environ.get('SUNO_COMFY_PYTHON', str(comfy.ROOT/'.venv'/'Scripts'/'python.exe')))
 SUFFIX = ' Smooth natural motion, stable framing, no cuts.'
 NEG_PEOPLE = 'people, person, human figure, face, hands, '
 NEG = ('text, letters, watermark, logo, subtitles, lip sync, singing, talking, distorted, morphing, warping, '
@@ -291,22 +291,10 @@ def refine_graph(video_name, image_name, clip, prompt, prefix):
 
 
 def _take(output, target):
-    """ComfyUI output 폴더의 결과를 곡 폴더로 옮긴다(ComfyUI 쪽에 사본을 남기지 않음)."""
+    """받아 둔 결과를 곡 폴더로 옮긴다."""
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.move(str(output), str(target))
     return target
-
-
-def _drop_input(name):
-    try:
-        (comfy.ROOT/'input'/name).unlink(missing_ok=True)
-    except OSError:
-        pass
-
-
-def _require_comfy():
-    if not comfy.running():
-        raise ValueError('ComfyUI가 꺼져 있습니다. 화면에서 ComfyUI를 켠 뒤 다시 시도해 주세요.')
 
 
 def _hold_gpu(cancel):
@@ -360,7 +348,7 @@ def draft_one(job_id, track_id, clip_id, work, cancel, label):
             raw = work/f'{cand_id}_last.png'
             last_frame(video, raw, cancel)
             fit(raw, start, size)
-        name = comfy.put_input(start, f'suno-aimv-{cand_id}.png')
+        name = comfy.upload(start, f'suno-aimv-{cand_id}.png')
         seed = random.randint(1, 2**31-1)
         comfy.use('ltx')
         output = comfy.run_graph(draft_graph(name, clip, size, seed, f'suno-aimv/{cand_id}'), cancel, timeout=2400, label='영상 생성')
@@ -372,7 +360,7 @@ def draft_one(job_id, track_id, clip_id, work, cancel, label):
         raise
     finally:
         if name:
-            _drop_input(name)
+            comfy.drop('input', name)
     candidate = dict(id=cand_id, file=video.name, thumb=f'{cand_id}_thumb.jpg', start=start.name, seed=seed,
                      prompt=clip['prompt'], people=clip['people'], start_from=start_from, created=store.now())
     with store.LOCK:
@@ -385,7 +373,7 @@ def draft_one(job_id, track_id, clip_id, work, cancel, label):
 
 def run_generate(job_id, track, options, work, cancel):
     from .jobs import progress
-    _require_comfy()
+    comfy.require_running()
     ids = options.get('clips') or []
     order = [c['id'] for c in _clips(track)]
     ids = sorted(set(ids), key=order.index)
@@ -399,7 +387,7 @@ def run_generate(job_id, track, options, work, cancel):
                 raise media.Cancelled()
             number = order.index(clip_id)+1
             label = f'CLIP {number:02d} ({n+1}/{len(ids)})'
-            progress(job_id, n/len(ids), f'{label} · LTX로 영상 생성 중 · 한 클립에 2~4분(처음엔 모델 로딩으로 더 걸림)')
+            progress(job_id, n/len(ids), f'{label} · LTX로 영상 생성 중 · 한 클립에 1분 안팎(처음엔 모델 로딩으로 더 걸림)')
             try:
                 draft_one(job_id, track['id'], clip_id, work, cancel, label)
                 done += 1
@@ -431,24 +419,24 @@ def run_prompt(job_id, track, options, work, cancel):
 
 
 def run_prepare(job_id, track, options, work, cancel):
-    """LTX를 미리 올린다: 다른 모델이 있으면 내리고, 아주 짧은 시험 생성으로 모델을 로딩한다."""
+    """LTX를 미리 올린다: 아주 짧은 시험 생성으로 모델을 로딩한다."""
     from .jobs import progress
-    _require_comfy()
+    comfy.require_running()
     if comfy.LOADED['model'] == 'ltx':
         return
     _hold_gpu(cancel)
     try:
-        progress(job_id, .1, '다른 모델을 내리고 LTX-2.5를 올리는 중 · 1~3분')
+        progress(job_id, .1, 'LTX-2.5를 올리는 중 · 1분 안팎')
         comfy.use('ltx')
         image = work/'warmup.png'
         Image.new('RGB', (320, 192), (40, 40, 48)).save(image)
-        name = comfy.put_input(image, f'suno-aimv-warmup-{job_id}.png')
+        name = comfy.upload(image, f'suno-aimv-warmup-{job_id}.png')
         try:
             clip = {'prompt': 'A still dark room.', 'people': False, 'frames_gen': 9}
             output = comfy.run_graph(draft_graph(name, clip, (320, 192), 1, f'suno-aimv/warmup-{job_id}'), cancel, timeout=1200, label='모델 준비')
             Path(output).unlink(missing_ok=True)
         finally:
-            _drop_input(name)
+            comfy.drop('input', name)
     except Exception:
         comfy.LOADED['model'] = None
         raise
@@ -467,16 +455,16 @@ def refine_one(track_id, clip_id, cancel):
     cand = next((c for c in clip['candidates'] if c['id'] == clip.get('chosen')), None)
     if not cand:
         raise ValueError(f'CLIP {index+1:02d}을 먼저 확정해 주세요.')
-    video_name = comfy.put_input(folder/cand['file'], f"suno-aimv-{cand['id']}.mp4")
-    image_name = comfy.put_input(folder/cand['start'], f"suno-aimv-{cand['id']}_start.png")
+    video_name = comfy.upload(folder/cand['file'], f"suno-aimv-{cand['id']}.mp4")
+    image_name = comfy.upload(folder/cand['start'], f"suno-aimv-{cand['id']}_start.png")
     try:
         comfy.use('ltx')
         output = comfy.run_graph(refine_graph(video_name, image_name, {**clip, 'people': cand.get('people', clip['people'])},
                                               cand['prompt'], f'suno-aimv/{clip_id}-1080'), cancel, timeout=3600, label='1080p 다듬기')
         return _take(output, target)
     finally:
-        _drop_input(video_name)
-        _drop_input(image_name)
+        comfy.drop('input', video_name)
+        comfy.drop('input', image_name)
 
 
 def rtx_one(track_id, clip_id, cancel):
@@ -485,9 +473,7 @@ def rtx_one(track_id, clip_id, cancel):
     folder = clip_dir(track_id, clip_id)
     source, target = folder/'sr1080.mp4', folder/'sr4k.mp4'
     width, height = UHD[track['aimv']['aspect']]
-    if not COMFY_PYTHON.is_file():
-        raise ValueError(f'ComfyUI 파이썬을 찾을 수 없습니다: {COMFY_PYTHON}')
-    command = [str(COMFY_PYTHON), '-I', str(RTX_SCRIPT), str(source), str(target), '--size', f'{width}x{height}',
+    command = [sys.executable, '-I', str(RTX_SCRIPT), str(source), str(target), '--size', f'{width}x{height}',
                '--frames', str(clip['frames_out']), '--fps', str(FPS_OUT), '--ffmpeg', media.executable('ffmpeg')]
     process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                env={**os.environ, 'PYTHONIOENCODING': 'utf-8'}, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
@@ -516,21 +502,22 @@ def rtx_one(track_id, clip_id, cancel):
 
 def run_sr(job_id, track, options, work, cancel):
     from .jobs import progress
-    _require_comfy()
+    comfy.require_running()
     order = [c['id'] for c in _clips(track)]
     ids = sorted(set(options.get('clips') or []), key=order.index)
     if not ids:
         raise ValueError('SR할 클립이 없습니다. 영상을 확정한 클립만 SR할 수 있습니다.')
     total, failed, done = len(ids)*2, [], []
     _hold_gpu(cancel)
+    held = True
     try:
-        # 1080p 다듬기를 모두 끝낸 뒤 모델을 내리고 RTX 4K를 돌린다(12GB VRAM에서 함께 돌리지 않음)
+        # 1080p 다듬기(서버)를 모두 끝낸 뒤 RTX 4K(이 PC)를 돌린다
         ready = []
         for n, clip_id in enumerate(ids):
             if cancel.is_set():
                 raise media.Cancelled()
             number = order.index(clip_id)+1
-            progress(job_id, n/total, f'CLIP {number:02d} ({n+1}/{len(ids)}) · 1080p 다듬기(LTX) · 한 클립에 약 10분')
+            progress(job_id, n/total, f'CLIP {number:02d} ({n+1}/{len(ids)}) · 1080p 다듬기(LTX) · 한 클립에 1~2분')
             _edit(track['id'], clip_id, busy='sr', error='')
             try:
                 refine_one(track['id'], clip_id, cancel)
@@ -542,7 +529,8 @@ def run_sr(job_id, track, options, work, cancel):
                     raise
                 failed.append(number)
                 _edit(track['id'], clip_id, error=str(error)[:300], busy=None)
-        comfy.free()
+        comfy.GPU.release()     # 여기부터는 서버를 쓰지 않으므로 그림 작업이 쓸 수 있다
+        held = False
         for n, clip_id in enumerate(ready):
             if cancel.is_set():
                 raise media.Cancelled()
@@ -564,7 +552,8 @@ def run_sr(job_id, track, options, work, cancel):
                 if c['id'] in ids:
                     c['busy'] = None
             store.save()
-        comfy.GPU.release()
+        if held:
+            comfy.GPU.release()
     with store.LOCK:
         store.STATE['jobs'][job_id]['summary'] = f'{len(done)}개 클립 4K 완료'+(f' · 실패 CLIP {", ".join(f"{x:02d}" for x in sorted(failed))}' if failed else '')
 
@@ -736,7 +725,7 @@ def _submit(track_id, kind, ids):
             if not ids or not set(ids) <= known:
                 raise ValueError('클립을 골라 주세요.')
         if kind in ('aimv_gen', 'aimv_sr', 'aimv_prepare') and not comfy.running():
-            raise ValueError('ComfyUI가 꺼져 있습니다. 화면에서 ComfyUI를 켠 뒤 다시 시도해 주세요.')
+            raise ValueError('ComfyUI와 연결되어 있지 않습니다. 화면에서 ComfyUI를 연결한 뒤 다시 시도해 주세요.')
         if kind in ('aimv_gen', 'aimv_prompt'):
             from .ai_image import claude_bin
             if not claude_bin():

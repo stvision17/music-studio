@@ -16,12 +16,13 @@ from pathlib import Path
 
 import numpy as np
 import soundfile as sf
+from scipy.signal import resample_poly
 
 from webstudio import tuner_engine as engine
 
 
 def spec():
-    return dict(steps=engine.STEPS, genres=sorted(engine.MASTER))
+    return dict(steps=engine.STEPS, genres=sorted(engine.MASTER), stems=engine.STEMS)
 
 
 def analyze(path, genre):
@@ -38,28 +39,57 @@ def finished(path, ceiling=-1.0):
                 spectrum=engine.spectrum(data, rate))
 
 
-def preview(path, lufs, genre, values, off, start, length):
+_PARTS = {}   # 마지막으로 다듬은 스템 구간. 볼륨이나 마스터링 값만 바꿀 때 다시 다듬지 않는다
+
+
+def stem_section(files, genre, notes, start, length, rate):
+    key = json.dumps([files, genre, notes, start, length, rate])
+    if _PARTS.get('key') != key:
+        def load(path):
+            data, _, own, _ = engine.section(path, start, length, exact=True)
+            return (data if own == rate else resample_poly(data, rate, own, axis=0)), rate   # 옛 곡은 원본이 44.1kHz일 수 있다
+        _PARTS.clear()
+        parts = [(kind, raw.astype('f4'), done.astype('f4')) for kind, raw, done in engine.stem_parts(load, files, genre, notes)]
+        _PARTS.update(key=key, files=json.dumps([files, genre]), parts=parts)
+    return _PARTS['parts']
+
+
+def preview(path, lufs, genre, values, off, start, length, stems=None, notes=None):
     """(정보, 원본·튜닝·깎인 소리를 이은 16비트 PCM). 깎인 소리는 '부드럽게'가 꺼져 있으면 보내지 않는다."""
     piece, lead, rate, start = engine.section(path, start, length)
-    before, after, cut, limits = engine.preview(piece, lead, rate, lufs, genre, values, off)
+    mix = fit = None
+    if stems:
+        parts = stem_section(stems, genre, notes, start, length, rate)
+        mix, lufs = engine.stem_mix(parts, genre, values, notes, section=True)
+        fit = engine.alike(engine._together([raw for _, raw, _ in parts]), piece)
+    before, after, cut, limits = engine.preview(piece, lead, rate, lufs, genre, values, off, mix)
     look = lambda x: dict(lufs=engine.loudness(x, rate), peak=engine.peak_db(x, rate), spectrum=engine.spectrum(x, rate), **engine.stereo(x, rate))
     sounds = [before, after] + ([cut] if cut.any() else [])
-    info = dict(start=start, rate=rate, frames=len(after), sounds=len(sounds), before=look(before), after=look(after), limits=limits,
-                curve=engine.eq_curve(rate, genre, values, off))
+    info = dict(start=start, rate=rate, frames=len(after), sounds=len(sounds), before=look(before), after=look(after), limits=limits, fit=fit,
+                curve=engine.eq_curve(rate, genre, values, off, bool(stems)))
     return info, b''.join((np.clip(x, -1, 1) * 32767).round().astype('<i2').tobytes() for x in sounds)
 
 
-def match(tone, wanted, rate, genre, values, off, amount):
-    values, off = engine.match(tone, wanted, rate, genre, values, off, amount)
+def match(tone, wanted, rate, genre, values, off, amount, stems=None, notes=None):
+    if stems and _PARTS.get('files') == json.dumps([stems, genre]):   # 스템을 다듬으며 이미 바뀐 음색도 넣는다(마지막으로 들은 구간 기준)
+        parts = _PARTS['parts']
+        look = lambda x: np.array(engine.spectrum(x, rate))
+        tone = np.array(tone) + look(engine.stem_mix(parts, genre, values, notes, section=True)[0]) - look(engine._together([raw for _, raw, _ in parts]))
+    values, off = engine.match(tone, wanted, rate, genre, values, off, amount, bool(stems))
     return dict(values=values, off=off)
 
 
-COMMANDS = dict(spec=spec, preset=engine.preset, analyze=analyze, finished=finished, preview=preview, match=match)
+COMMANDS = dict(spec=spec, preset=engine.preset, analyze=analyze, finished=finished, preview=preview, match=match,
+                stem_kind=engine.stem_kind, stem_notes=engine.stem_notes, signature=engine.signature, album=engine.album)
 
 
 def render(job):
     data, rate = engine.read(job['input'])
-    out = engine.process(data, rate, job['genre'], job['values'], job['off'])[0]
+    stems, frames = job.get('stems'), len(data)
+    if stems:
+        parts = engine.stem_parts(engine.read, stems, job['genre'], job['notes'])
+        data = engine.fitted(engine.stem_mix(parts, job['genre'], job['values'], job['notes'])[0], frames)
+    out = engine.process(data, rate, job['genre'], job['values'], job['off'], stems=bool(stems))[0]
     sf.write(job['output'], out, rate, subtype='PCM_24')
     # 배경 잡음 기준은 절대 크기라 음량을 키우기만 해도 걸린다
     left = [i['name'] for i in engine.issues(out, rate, job['genre']) if i['id'] != 'elevated_noise_floor']

@@ -1,17 +1,17 @@
-import * as V from './views.js?v=151';
-import * as PM from './playlist-math.js?v=151';
-import * as P from './production.js?v=151';
-import {mountTiming} from './timing.js?v=151';
-import {drawImagePreview,complement} from './image-preview.js?v=151';
-import * as I from './i2mv.js?v=151';
-import {writes,counted} from './writes.js?v=151';
-import * as M from './aimv.js?v=151';
-import {editCover} from './framing.js?v=151';
-import {bitwizeDialog,chosenGenre,targetState,passagesOf} from './bitwize.js?v=151';
-import * as BWP from './bitwize_player.js?v=151';
-import {createSunoImport} from './suno-import.js?v=151';
-import {createTuner} from './tuner.js?v=151';
-import {initPlayer,chooseTrack,refreshPlayer,getMode,drawSpectrum,drawWave,syncListenPlay} from './player.js?v=151';
+import * as V from './views.js?v=153';
+import * as PM from './playlist-math.js?v=153';
+import * as P from './production.js?v=153';
+import {mountTiming} from './timing.js?v=153';
+import {drawImagePreview,complement} from './image-preview.js?v=153';
+import * as I from './i2mv.js?v=153';
+import {writes,counted} from './writes.js?v=153';
+import * as M from './aimv.js?v=153';
+import {editCover} from './framing.js?v=153';
+import {bitwizeDialog,chosenGenre,targetState,passagesOf} from './bitwize.js?v=153';
+import * as BWP from './bitwize_player.js?v=153';
+import {createSunoImport} from './suno-import.js?v=153';
+import {createTuner} from './tuner.js?v=153';
+import {initPlayer,chooseTrack,refreshPlayer,getMode,drawSpectrum,drawWave,syncListenPlay} from './player.js?v=153';
 const $=id=>document.getElementById(id);
 let state={tracks:{},jobs:{},references:[],capabilities:{}}, selected=localStorage.getItem('suno-track'),view='home',step='';
 let videoKind='lyric',videoDrafts={},videoSaves={},previewLines={},uploadByPlatform={},backToFiles=null;
@@ -220,7 +220,7 @@ function renderJobs(){
     dock.className='step-job'+(j?` ${active(j)?'on':'failed'}`:'');
     dock.innerHTML=j?(active(j)?`<b>${STEP_JOB[j.kind]||'처리'} ${j.status==='queued'?'대기 중':`중 · ${Math.round(j.progress*100)}%`}</b><small>${V.esc(short(j.message))}</small><button class="text-link" data-cancel="${j.id}">취소</button>`:`<b>${STEP_JOB[j.kind]||'처리'} 실패</b><small>${V.esc(short(j.message))}</small><button class="text-link quiet-link" data-dismiss-job="${j.id}">닫기</button>`):'';}
   const busy=Object.values(state.jobs).some(j=>j.track_id===selected&&['running','queued'].includes(j.status));
-  for(const sel of [...['preview','master','tuner-render','mp3','analyze','align','video','cleanup','playlist-start','ai-generate','design-prompt','design-revise'].map(n=>`[data-action="${n}"]`),'[data-make]'])document.querySelectorAll(sel).forEach(b=>{if(busy){b.dataset.busyDisabled='1';b.disabled=true;}else if(b.dataset.busyDisabled){delete b.dataset.busyDisabled;b.disabled=!!b.dataset.problem;}});
+  for(const sel of [...['preview','master','tuner-render','tuner-follow','mp3','analyze','align','video','cleanup','playlist-start','ai-generate','design-prompt','design-revise'].map(n=>`[data-action="${n}"]`),'[data-make]'])document.querySelectorAll(sel).forEach(b=>{if(busy){b.dataset.busyDisabled='1';b.disabled=true;}else if(b.dataset.busyDisabled){delete b.dataset.busyDisabled;b.disabled=!!b.dataset.problem;}});
   if(timingEditor&&timingEditor.id===selected) {
     const aligning=alignmentStarting.has(selected)||Object.values(state.jobs).some(j=>j.track_id===selected&&j.kind==='align'&&['running','queued'].includes(j.status));
     timingEditor.sync(current(),aligning);
@@ -290,7 +290,7 @@ async function job(kind,extra={},id=selected){
   await saveSettings(id);
   const result=await api(`/tracks/${id}/jobs`,{method:'POST',body:JSON.stringify({kind,...extra})});state.jobs[result.id]=result;renderJobs();notify('작업을 시작했습니다. 다른 화면에서도 진행됩니다.');
 }
-const tuner=createTuner({ask,openDialog,startJob:job,library:()=>({references:state.references,tracks:activeTracks().filter(t=>t.master)})});
+const tuner=createTuner({ask,openDialog,startJob:job,openTrack:id=>selectTrack(id),library:()=>({references:state.references,tracks:activeTracks().filter(t=>t.master),tools:!!state.capabilities?.tuner_tools})});
 async function selectTrack(id,fromDashboard=false){
   if(state.tracks[id]?.archived)throw new Error('보관된 곡입니다. 음원 보관함에서 복원한 뒤 열어 주세요.');
   if(id===selected&&view==='studio')return;
@@ -475,6 +475,7 @@ const actions={
   },
   upload:()=>sunoImport.open(),
   'tuner-render':()=>tuner.render(),
+  'tuner-follow':()=>tuner.follow(),
   'suno-link':()=>sunoImport.open({target:selected}),
   refresh:()=>refresh(true),
   'close-dialog':()=>$('dialog').close(),
@@ -567,10 +568,10 @@ const actions={
     adopt((await api(`/tracks/${id}/bitwize/discard`,{method:'POST'})).track);if(bitwizeForms[id])delete bitwizeForms[id].picked;
     if($('dialog').open)$('dialog').close();
     await refresh();notify('bitwize 결과를 버렸습니다.');}),
-  'ai-generate':async b=>{const engine=P.activeEngine(state.comfy),f={...aiForm()};if(!engine)throw new Error('ComfyUI를 켜거나 끄는 중입니다. 잠시 뒤 다시 눌러 주세요.');
-    if(videoKind!=='i2mv'){const target=designTarget();await flushDesign(target);const j=await api(`/tracks/${selected}/ai-images`,{method:'POST',body:JSON.stringify({...f,target,engine,kind:videoKind,count:Number(f.count),design:true,description:'',notes:'',spec:''})});state.jobs[j.id]=j;renderJobs();refreshAiDialog();notify(engine==='codex'?'[Codex] 그리기를 시작했습니다. 한 장에 1~3분 걸리며 다른 화면에서도 진행됩니다.':'[ComfyUI] 그리기를 시작했습니다. 프롬프트가 없으면 Claude가 먼저 씁니다. 한 장에 30초 안팎.');return;}
+  'ai-generate':async b=>{const engine=P.activeEngine(state.comfy),f={...aiForm()};if(!engine)throw new Error('ComfyUI를 연결하거나 끊는 중입니다. 잠시 뒤 다시 눌러 주세요.');
+    if(videoKind!=='i2mv'){const target=designTarget();await flushDesign(target);const j=await api(`/tracks/${selected}/ai-images`,{method:'POST',body:JSON.stringify({...f,target,engine,kind:videoKind,count:Number(f.count),design:true,description:'',notes:'',spec:''})});state.jobs[j.id]=j;renderJobs();refreshAiDialog();notify(engine==='codex'?'[Codex] 그리기를 시작했습니다. 한 장에 1~3분 걸리며 다른 화면에서도 진행됩니다.':'[ComfyUI] 그리기를 시작했습니다. 프롬프트가 없으면 Claude가 먼저 씁니다. 한 장에 10초 안팎.');return;}
     if(f.target==='i2mv_scene'&&!String(f.description||'').trim())throw new Error('원하는 이미지를 한글로 적어 주세요.');
-    const j=await api(`/tracks/${selected}/ai-images`,{method:'POST',body:JSON.stringify({...f,engine,kind:videoKind,count:Number(f.count)})});state.jobs[j.id]=j;renderJobs();notify(engine==='codex'?'[Codex] 그리기를 시작했습니다. 한 장에 1~3분 걸리며 다른 화면에서도 진행됩니다.':'[ComfyUI] Claude가 지시문을 쓴 뒤 Qwen Image로 그립니다. 한 장에 30초 안팎(처음 실행이면 더 걸림).');},
+    const j=await api(`/tracks/${selected}/ai-images`,{method:'POST',body:JSON.stringify({...f,engine,kind:videoKind,count:Number(f.count)})});state.jobs[j.id]=j;renderJobs();notify(engine==='codex'?'[Codex] 그리기를 시작했습니다. 한 장에 1~3분 걸리며 다른 화면에서도 진행됩니다.':'[ComfyUI] Claude가 지시문을 쓴 뒤 Qwen Image로 그립니다. 한 장에 10초 안팎(처음 실행이면 더 걸림).');},
   'ai-apply':async b=>{
     const id=selected,c=(current().ai_images||[]).find(x=>x.id===b.dataset.id);if(!c)return;
     if(c.target==='i2mv_scene'){
@@ -591,10 +592,10 @@ const actions={
   },
   'ai-refine':b=>{
     const c=(current().ai_images||[]).find(x=>x.id===b.dataset.id);if(!c)return;
-    // 다시 그리는 엔진은 후보를 만든 엔진이 아니라 지금 쓸 수 있는 엔진(ComfyUI 가동 여부)이다.
-    const engine=P.activeEngine(state.comfy);if(!engine)throw new Error('ComfyUI를 켜거나 끄는 중입니다. 잠시 뒤 다시 눌러 주세요.');
+    // 다시 그리는 엔진은 후보를 만든 엔진이 아니라 지금 쓸 수 있는 엔진(ComfyUI 연결 여부)이다.
+    const engine=P.activeEngine(state.comfy);if(!engine)throw new Error('ComfyUI를 연결하거나 끊는 중입니다. 잠시 뒤 다시 눌러 주세요.');
     const who=P.engineNames[engine],made=P.engineNames[c.engine]||'Codex';
-    openDialog(`<h2>명세 보고 다시 그리기 · ${who}</h2><div class="engine-bar ${engine} spaced"><span class="engine-dot"></span><div><b>${who}로 그립니다</b><small>이 그림은 ${made}가 그렸습니다.${engine!==c.engine?` 지금은 ${engine==='comfy'?'ComfyUI가 가동 중이라':'ComfyUI가 꺼져 있어'} ${who}로 다시 그립니다.`:''}</small></div></div><p class="hint spaced">${engine==='comfy'?'고친 내용은 영어 문장으로 바꿔 ComfyUI(Qwen Image)에 넣습니다.':'고친 명세를 그대로 Codex에 넣습니다.'} 한 번에 한 가지만 고치면(예: Lighting/mood, Color palette) 차이를 비교하기 쉽습니다. 1장을 새로 그립니다.</p><textarea id="aiSpec" class="mono spaced" rows="16" maxlength="6000">${V.esc(c.prompt)}</textarea><div class="dialog-actions"><button class="btn ghost" data-action="close-dialog">취소</button><button class="btn primary" data-action="ai-refine-run" data-id="${c.id}">${who}로 이 명세 1장 그리기</button></div>`);
+    openDialog(`<h2>명세 보고 다시 그리기 · ${who}</h2><div class="engine-bar ${engine} spaced"><span class="engine-dot"></span><div><b>${who}로 그립니다</b><small>이 그림은 ${made}가 그렸습니다.${engine!==c.engine?` 지금은 ${engine==='comfy'?'ComfyUI와 연결되어 있어':'ComfyUI와 연결되어 있지 않아'} ${who}로 다시 그립니다.`:''}</small></div></div><p class="hint spaced">${engine==='comfy'?'고친 내용은 영어 문장으로 바꿔 ComfyUI(Qwen Image)에 넣습니다.':'고친 명세를 그대로 Codex에 넣습니다.'} 한 번에 한 가지만 고치면(예: Lighting/mood, Color palette) 차이를 비교하기 쉽습니다. 1장을 새로 그립니다.</p><textarea id="aiSpec" class="mono spaced" rows="16" maxlength="6000">${V.esc(c.prompt)}</textarea><div class="dialog-actions"><button class="btn ghost" data-action="close-dialog">취소</button><button class="btn primary" data-action="ai-refine-run" data-id="${c.id}">${who}로 이 명세 1장 그리기</button></div>`);
   },
   'ai-refine-run':async b=>{
     const c=(current().ai_images||[]).find(x=>x.id===b.dataset.id),spec=$('aiSpec').value.trim();if(!c||!spec)return;
@@ -602,7 +603,7 @@ const actions={
     state.jobs[j.id]=j;$('dialog').close();renderJobs();notify(`[${P.engineNames[P.activeEngine(state.comfy)||'codex']}] 고친 명세로 다시 그리기 시작했습니다.`);
   },
   'design-prompt':async b=>{const target=b.dataset.designTarget,f=aiForm();await flushDesign(target);const j=await api(`/tracks/${selected}/ai-design/${target}/prompt`,{method:'POST',body:JSON.stringify({kind:videoKind,style:f.style,focus:f.focus,use_reference:f.use_reference})});state.jobs[j.id]=j;renderJobs();refreshAiDialog();notify('Claude가 프롬프트를 쓰고 있습니다. 30초~1분쯤 걸립니다.');},
-  'design-revise':async b=>{const engine=P.activeEngine(state.comfy),c=(current().ai_images||[]).find(x=>x.id===b.dataset.id),fb=String(designDrafts['fb:'+b.dataset.id]||'').trim();if(!engine)throw new Error('ComfyUI를 켜거나 끄는 중입니다. 잠시 뒤 다시 눌러 주세요.');if(!c)return;if(!fb)throw new Error('수정 요청을 적어 주세요. 예: 더 어둡게, 사람을 왼쪽에');const f=aiForm();
+  'design-revise':async b=>{const engine=P.activeEngine(state.comfy),c=(current().ai_images||[]).find(x=>x.id===b.dataset.id),fb=String(designDrafts['fb:'+b.dataset.id]||'').trim();if(!engine)throw new Error('ComfyUI를 연결하거나 끊는 중입니다. 잠시 뒤 다시 눌러 주세요.');if(!c)return;if(!fb)throw new Error('수정 요청을 적어 주세요. 예: 더 어둡게, 사람을 왼쪽에');const f=aiForm();
     const j=await api(`/tracks/${selected}/ai-images`,{method:'POST',body:JSON.stringify({engine,target:c.target,kind:videoKind,style:f.style,focus:f.focus,count:1,use_reference:f.use_reference,design:true,feedback:fb,from_candidate:c.id})});delete designDrafts['fb:'+c.id];state.jobs[j.id]=j;renderJobs();refreshAiDialog();notify(`[${P.engineNames[engine]}] 수정 요청을 반영해 1장 다시 그립니다.`);},
   'design-refs':b=>openDesignRefs(b.dataset.designTarget),
   'design-base-clear':async b=>{adopt(await api(`/tracks/${selected}/ai-design/${b.dataset.designTarget}/base`,{method:'DELETE'}));refreshAiDialog();refreshDesignRefs();notify('베이스를 뺐습니다.');},
@@ -709,7 +710,7 @@ document.addEventListener('click',async e=>{
     else if(b.dataset.aiFocus){aiForm().focus=b.dataset.aiFocus;refreshAiDialog();}
     else if(b.dataset.refClass){const id=selected,t=await api(`/tracks/${id}/ai-reference/class`,{method:'PATCH',body:JSON.stringify({group:b.dataset.refClass})});state.tracks[id]={...state.tracks[id],...t};render();refreshAiDialog();notify(b.dataset.refClass==='auto'?'분류를 자동(Claude가 참고 이미지를 읽은 결과)으로 둡니다.':'참고 이미지 분류를 정했습니다. 다음에 그리는 그림부터 반영됩니다.');}
     else if(b.dataset.sampleRef){const id=selected,t=await api(`/tracks/${id}/ai-reference/sample`,{method:'POST',body:JSON.stringify({style:b.dataset.sampleRef})});state.tracks[id]={...state.tracks[id],...t};aiForm().use_reference=true;render();notify(`‘${P.styleLabel(aiStatus,b.dataset.sampleRef)}’ 예시를 참고 이미지로 불러왔습니다. 이제 이 화풍·색감을 따라 그립니다.`);}
-    else if(b.dataset.comfy){const go=b.dataset.comfy;if(go==='stop'&&!confirm('ComfyUI 서버를 종료할까요? ComfyUI 화면에서 작업 중인 내용이 있으면 먼저 저장하세요. 종료하면 Codex로 그립니다.'))return;const before=state.comfy;state.comfy={...(before||{}),state:go==='start'?'starting':'stopping',error:''};render();try{state.comfy=await api(`/comfy/${go}`,{method:'POST'});}catch(e){state.comfy=before;render();throw e;}render();notify(go==='start'?'ComfyUI를 백그라운드에서 켜고 있습니다. 켜지면 ComfyUI로 그리고, 그동안 Codex는 꺼집니다.':'ComfyUI를 종료하고 있습니다. 끝나면 Codex로 그립니다.');}
+    else if(b.dataset.comfy){const go=b.dataset.comfy;if(go==='stop'&&!confirm('ComfyUI 연결을 끊을까요? 끊으면 Codex로 그립니다. 서버 PC의 ComfyUI는 그대로 켜져 있습니다.'))return;const before=state.comfy;state.comfy={...(before||{}),state:go==='start'?'starting':'stopping',error:''};render();try{state.comfy=await api(`/comfy/${go}`,{method:'POST'});}catch(e){state.comfy=before;render();throw e;}render();notify(go==='start'?'ComfyUI 서버에 연결하고 있습니다. 연결되면 ComfyUI로 그리고, 그동안 Codex는 꺼집니다.':'ComfyUI 연결을 끊고 있습니다. 끝나면 Codex로 그립니다.');}
     else if(b.dataset.videoKind){await saveVideo();videoKind=b.dataset.videoKind;render();}
     else if(b.dataset.crop){const id=selected,kind=b.dataset.crop;if(step==='video')await saveVideo();if(await editCover(id,kind))await refresh();}
     else if(b.dataset.asset){if(step==='video')await saveVideo();asset(b.dataset.asset);}

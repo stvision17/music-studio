@@ -452,7 +452,7 @@ dialog h2 { margin-bottom: 10px; }
   .section-title { gap: 10px; }
 }
 
-/* 이미지 엔진: Codex(주황) · ComfyUI(하늘색) — ComfyUI 가동 여부로 정해지고, 생성 시점에 어느 엔진인지 보이도록 */
+/* 이미지 엔진: Codex(주황) · ComfyUI(하늘색) — ComfyUI 연결 여부로 정해지고, 생성 시점에 어느 엔진인지 보이도록 */
 .engine-bar { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); }
 .engine-bar > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .engine-bar b { font-size: 13.5px; }

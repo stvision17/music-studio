@@ -255,3 +255,64 @@ def test_widening_is_not_drawn_as_a_cut():
     mid, side = rng.normal(0, .05, (2, 6 * RATE))
     pair = lambda width: np.column_stack([mid + width * side, mid - width * side])
     assert np.max(np.abs(np.subtract(engine.spectrum(pair(1.2), RATE), engine.spectrum(pair(.7), RATE)))) < .4
+
+
+def stem_files(folder, seconds=6):
+    """악기 여섯 갈래: 같은 악기 파일 둘, 거의 빈 스템 하나, 다른 것보다 짧은 스템 하나."""
+    t, rng = np.arange(seconds * RATE) / RATE, np.random.default_rng(3)
+    beat = np.exp(-(t % .5) * 18)
+    made = {'vocals': .4 * np.sin(2 * np.pi * 330 * t) * (1 + .4 * np.sin(2 * np.pi * 1.3 * t)), 'drums': .7 * beat * rng.standard_normal(len(t)) * .5,
+            'bass': .5 * np.sin(2 * np.pi * 70 * t), 'guitar': 1e-4 * np.sin(2 * np.pi * 500 * t), 'other': .3 * np.sin(2 * np.pi * 3000 * t) * beat}
+    files = []
+    for kind, x in [*made.items(), ('other', made['vocals'][:-4000] * .5)]:
+        path = folder / f'{len(files)}-{kind}.wav'
+        sf.write(path, np.column_stack([x, x * .8]), RATE, subtype='PCM_24')
+        files.append((kind, str(path)))
+    return files
+
+
+def test_stem_mix_equals_bitwize(tmp_path):
+    files = stem_files(tmp_path)
+    notes = engine.stem_notes(files, 'rock')
+    assert notes['silent'] == ['guitar'] and notes['recs'] and notes['peak'] > .95
+    paths = {}
+    for kind, path in files:
+        paths.setdefault(kind, []).append(path)
+    engine.X.mix_track_stems(paths, tmp_path / 'want.wav', genre='rock', analyzer_recs={k: {'recommendations': v, 'issues': []} for k, v in notes['recs'].items()})
+    want = sf.read(tmp_path / 'want.wav')[0]
+    ours = engine.stem_mix(engine.stem_parts(engine.read, files, 'rock', notes), 'rock', {}, notes)[0]
+    assert len(ours) == len(want) and np.max(np.abs(ours - want)) < 2 / 32768   # 저쪽은 16비트로 저장한다
+    louder = engine.stem_mix(engine.stem_parts(engine.read, files, 'rock', notes), 'rock', {'s.bass': 6, 's.vocals': -12, 's.drums': -12, 's.other': -12}, notes)[0]
+    assert np.argmax(np.abs(np.fft.rfft(louder[:, 0]))) * RATE / len(louder) == pytest.approx(70, abs=1)
+    noise = np.random.default_rng(5).standard_normal((RATE, 2))
+    assert engine.alike(noise, noise) == 1 and engine.alike(np.roll(noise, 2400, axis=0), noise) < .1 and engine.alike(noise * 0, noise) is None
+    with pytest.raises(ValueError):
+        engine.stem_notes([('기타', files[0][1])], 'rock')
+
+
+def test_stem_mode_does_not_polish_twice():
+    p, m = engine.resolve('pop', {}, [], stems=True)
+    x = np.random.default_rng(1).standard_normal((RATE, 2)) * .1
+    assert np.allclose(engine.polish(x, RATE, p, stems=True), x, atol=1e-9)
+    assert not np.allclose(engine.polish(x, RATE, engine.resolve('pop', {}, [])[0]), x, atol=1e-3)
+
+
+def test_album_marks_only_the_song_that_differs(tmp_path):
+    songs = []
+    for k, gain in enumerate((.2, .2, .05)):
+        t = np.arange(8 * RATE) / RATE
+        x = gain * (np.sin(2 * np.pi * 110 * t) + .5 * np.sin(2 * np.pi * 1500 * t)) * (1 + .3 * np.sin(2 * np.pi * .7 * t))
+        sf.write(tmp_path / f'{k}.wav', np.column_stack([x, x]), RATE, subtype='PCM_24')
+        songs.append(engine.signature(tmp_path / f'{k}.wav'))
+    found = engine.album(songs, 0)
+    assert found['anchor'] == 0 and [r['target'] is None for r in found['rows']] == [True, True, False]
+    assert found['rows'][2]['target'] == pytest.approx(songs[0]['lufs'], abs=.01) and found['rows'][2]['d_lufs'] == pytest.approx(-12, abs=.2)
+    assert found['rows'][2]['tilt'] == 0   # 작기만 하고 음색은 같다
+    assert engine.album(songs)['anchor'] in (0, 1, 2)
+    with pytest.raises(ValueError):
+        engine.album(songs[:1])
+
+
+def test_tilt_moves_low_and_high_apart():
+    curve = np.array(engine.eq_curve(RATE, 'pop', {'m.tilt_db': .5}, [])) - np.array(engine.eq_curve(RATE, 'pop', {}, []))
+    assert curve[20] < -.3 and curve[-10] > .3

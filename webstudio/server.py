@@ -26,7 +26,7 @@ from studio.reference import reference_library
 from studio.subtitles import parse, to_lrc, validate
 from . import auth, bitwize_engine, flow, jobs, store, streams, tuner
 from .dsp import Tune, signature
-from .tuner import Settings as TunerSettings
+from .tuner import Render as TunerSettings
 from .i2mv import rekey_timeline
 from .i2mv_plan import rekey_plan
 
@@ -172,7 +172,7 @@ def workspace_state():
         track['i2mv_draft_current']=bool(track.get('i2mv_draft')) and track.get('i2mv_draft_signature')==signs['i2mv']
     return {**state, 'references': [r['name'] for r in reference_library()],
             'comfy': comfy_state,
-            'capabilities': {'external_master': True, 'tuner': not bitwize_engine.missing(), 'alignment': (Path(os.environ.get('SUNO_MODEL_DIR', str(store.ROOT/'models')))/'small.pt').exists()}}
+            'capabilities': {'external_master': True, 'tuner': not bitwize_engine.missing(), 'tuner_tools': not bitwize_engine.missing(), 'alignment': (Path(os.environ.get('SUNO_MODEL_DIR', str(store.ROOT/'models')))/'small.pt').exists()}}
 
 
 async def save_upload(upload, dest):
@@ -359,10 +359,10 @@ def edit_track(track_id: str, edit: TrackEdit):
 async def upload_asset(track_id: str, kind: str = Form(...), file: UploadFile = File(...)):
     store.track(track_id)
     image_kinds=('image','album_cover','shorts_image','playlist_image','lyric_background','ai_reference')
-    if kind not in (*image_kinds, 'reference_file'):
+    if kind not in (*image_kinds, 'reference_file', 'tuner_reference'):
         raise ValueError('지원하지 않는 파일 종류입니다.')
     suffix = Path(file.filename or '').suffix.lower()
-    if kind == 'reference_file' and suffix not in AUDIO:
+    if kind not in image_kinds and suffix not in AUDIO:
         raise ValueError('기준 음원은 오디오 파일이어야 합니다.')
     if kind in image_kinds and suffix not in ('.png', '.jpg', '.jpeg', '.webp'):
         raise ValueError('PNG, JPG, WebP 이미지를 선택해 주세요.')
@@ -393,8 +393,13 @@ async def upload_asset(track_id: str, kind: str = Form(...), file: UploadFile = 
             if kind in image_kinds:
                 store.STATE['tracks'][track_id].setdefault('asset_originals',{})[kind]=store.relative(dest)
                 store.STATE['tracks'][track_id].setdefault('asset_crops',{}).pop(kind,None)
+            old = store.track(track_id).get(kind) if kind == 'tuner_reference' else None   # 사운드 튜너의 기준곡은 마지막 하나만 둔다
+            if old and _track_jobs(track_id):
+                raise ValueError('이 곡의 작업이 끝난 뒤 다시 해 주세요.')
             store.update(track_id, **values)
-        return {'ok': True}
+        if old:
+            store.path(old).unlink(missing_ok=True)
+        return {'ok': True, 'file': values[kind]}
     except Exception:
         dest.unlink(missing_ok=True)
         raise
@@ -692,5 +697,10 @@ app.mount('/', StaticFiles(directory=STATIC, html=True), name='ui')
 
 if __name__ == '__main__':
     import uvicorn
+    from . import comfy
     streams.refresh()
-    uvicorn.run(app, host=os.environ.get('TRAY_HOST', '127.0.0.1'), port=int(os.environ.get('TRAY_PORT', '9092')))
+    comfy.keep_connected()
+    try:
+        uvicorn.run(app, host=os.environ.get('TRAY_HOST', '127.0.0.1'), port=int(os.environ.get('TRAY_PORT', '9092')))
+    finally:
+        comfy.close()

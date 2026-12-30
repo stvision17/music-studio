@@ -1,5 +1,5 @@
 """AI 영상 SR 2단계: 1080p 다듬은 클립(1920x1088, 24fps)을 NVIDIA RTX Video Super Resolution으로 4K로 올리고
-30fps로 맞춰 정확히 --frames 프레임만 남긴다. ComfyUI의 파이썬(nvidia-vfx, CUDA PyTorch)으로 실행한다.
+30fps로 맞춰 정확히 --frames 프레임만 남긴다. 작업실의 파이썬(nvidia-vfx, CUDA PyTorch)으로 이 PC에서 실행한다.
 
 사용: aimv_rtx.py INPUT OUTPUT --size 3840x2160 --frames N --fps 30 --ffmpeg PATH
 모드 HIGHBITRATE_ULTRA: 깨끗한 원본용, 새 디테일을 지어내지 않아 변형이 거의 없다.

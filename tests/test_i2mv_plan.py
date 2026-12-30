@@ -210,11 +210,10 @@ def test_plan_follows_lyric_timing_edits(client, ai):
 
 @pytest.fixture
 def qwen(monkeypatch):
-    calls = {'prompts': [], 'free': 0, 'claude': []}
+    calls = {'prompts': [], 'claude': []}
     monkeypatch.setattr(ai_image, 'COMFY_ENABLED', True)
     monkeypatch.setattr(comfy, 'model_installed', lambda: True)
     monkeypatch.setattr(comfy, 'running', lambda: True)   # ComfyUI 가동 중
-    monkeypatch.setattr(comfy, 'free', lambda: calls.__setitem__('free', calls['free']+1))
     def generate(prompt, width, height, seed, cancel=None, timeout=900, negative='', reference=None, edit=False, characters=()):
         import io
         calls['prompts'].append(dict(prompt=prompt, size=(width, height), reference=reference, negative=negative, edit=edit, characters=list(characters)))
@@ -236,7 +235,7 @@ def test_comfy_engine_plan_auto_and_revise(client, ai, qwen, monkeypatch):
     t = track(client)
     cuts = t['i2mv_plan']['cuts']
     assert all(c['current'] and c['takes'][-1]['engine'] == 'comfy' for c in cuts) and not ai['codex']
-    assert qwen['free'] == 1 and qwen['prompts'][0]['size'] == (896, 1600)          # 자동 생성은 끝난 뒤 한 번만 비운다
+    assert qwen['prompts'][0]['size'] == (896, 1600)
     assert 'a seaside village at dawn' in qwen['prompts'][0]['prompt'] and qwen['prompts'][0]['reference'] is None
     assert qwen['prompts'][1]['reference'] is None and '계획입니다' in qwen['prompts'][1]['prompt']   # 기준 컷은 화풍 글로만(그림을 넘기면 인물이 따라 나옴)
     # 수정 요청: Claude가 명세를 고치고 ComfyUI가 그린다

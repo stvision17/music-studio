@@ -4,7 +4,7 @@
 - 장면 설명(한글): 사용자가 원하는 무드·장면. 비워 두면 Claude가 가사를 읽고 제안한다.
 - 프롬프트(영어 명세): '프롬프트 쓰기'로 Claude가 쓴다. 사용자가 직접 고칠 수 있다.
 - 참고 이미지: 베이스(배경·구도 바탕 그림 1장) + 사람·소품(스튜디오 전체 목록에서 최대 4개).
-그리기는 ai_image의 후보 방식을 그대로 쓴다(ComfyUI가 가동 중이면 ComfyUI, 아니면 Codex).
+그리기는 ai_image의 후보 방식을 그대로 쓴다(ComfyUI와 연결되어 있으면 ComfyUI, 아니면 Codex).
 """
 from __future__ import annotations
 
@@ -201,50 +201,46 @@ def draw(job_id, track, options, work, cancel):
     summary = feedback and f'수정: {feedback}' or design['scene_ko'].strip()[:120] or '장면 설명으로 그림'
     first = 2 if base else 1
     created, errors = [], []
-    try:
-        if engine == 'comfy':
-            comfy.require_running()
-        for index in range(count):
-            jobs.progress(job_id, .15+.8*index/count, f'[{name}] 그리는 중 ({index+1}/{count})')
-            try:
-                if engine == 'comfy':
-                    if rules.is_rule_spec(spec):   # 규칙 명세: 첨부 그림 줄을 붙여 ①~⑤ 프롬프트와 ⑥ 네거티브로
-                        prompt, negative = rules.to_comfy(rules.attach(spec, bool(base), names))
-                    else:                          # 예전 형식(사용자가 고친 명세)
-                        prompt, negative = ai.comfy_prompt(spec, reference, group)
-                        prompt = cast.note(names, first)+prompt
-                    width, height = comfy.SIZES[aspect]
-                    seed = random.randint(1, 2**48)
-                    png = comfy.generate(prompt, width, height, seed, cancel, negative=negative,
-                                         reference=base, edit=bool(base), characters=people)
-                    picture = io.BytesIO(png)
-                else:
-                    seed = None
-                    filename = f'design-{index+1}.png'
-                    request = ai.build_codex_spec_request(rules.attach(spec, bool(base), names), None, filename)
-                    if names:
-                        request = (f'첨부한 참고 그림(Image {first}~{first+len(names)-1}: {", ".join(n for n, _ in names)})은 이 그림에 나오는 사람·소품입니다. '
-                                   '사람은 얼굴·머리 모양·머리색·옷을, 소품은 모양·색·재질을 똑같이 하고, 자세·카메라 각도·구도·배경은 명세대로 그립니다. '
-                                   '참고 그림의 배경·글자·서 있는 자세는 따라 하지 않습니다.\n'+cast.note(names, first)+'\n'+request)
-                    if base:
-                        request = BASE_NOTE+'\n'+request
-                    picture = ai.ask_codex_image(request, work, filename, base, cancel, extra=people)
-                with Image.open(picture) as image:
-                    rgb = image.convert('RGB')
-                    output = work/f'design-{index+1}.jpg'
-                    rgb.save(output, quality=94)
-                    size = list(rgb.size)
-            except media.Cancelled:
-                raise
-            except Exception as error:   # 한 장이 실패해도 나머지는 계속
-                errors.append(str(error))
-                continue
-            created.append(dict(id=store.uid(), file=store.relative(output), target=target, style=style, prompt=spec,
-                                summary=summary, mood='', seed=seed, size=size, engine=engine, design=True,
-                                base=bool(base), characters=list(design['characters']), created=store.now()))
-    finally:
-        if engine == 'comfy':
-            comfy.free()
+    if engine == 'comfy':
+        comfy.require_running()
+    for index in range(count):
+        jobs.progress(job_id, .15+.8*index/count, f'[{name}] 그리는 중 ({index+1}/{count})')
+        try:
+            if engine == 'comfy':
+                if rules.is_rule_spec(spec):   # 규칙 명세: 첨부 그림 줄을 붙여 ①~⑤ 프롬프트와 ⑥ 네거티브로
+                    prompt, negative = rules.to_comfy(rules.attach(spec, bool(base), names))
+                else:                          # 예전 형식(사용자가 고친 명세)
+                    prompt, negative = ai.comfy_prompt(spec, reference, group)
+                    prompt = cast.note(names, first)+prompt
+                width, height = comfy.SIZES[aspect]
+                seed = random.randint(1, 2**48)
+                png = comfy.generate(prompt, width, height, seed, cancel, negative=negative,
+                                     reference=base, edit=bool(base), characters=people)
+                picture = io.BytesIO(png)
+            else:
+                seed = None
+                filename = f'design-{index+1}.png'
+                request = ai.build_codex_spec_request(rules.attach(spec, bool(base), names), None, filename)
+                if names:
+                    request = (f'첨부한 참고 그림(Image {first}~{first+len(names)-1}: {", ".join(n for n, _ in names)})은 이 그림에 나오는 사람·소품입니다. '
+                               '사람은 얼굴·머리 모양·머리색·옷을, 소품은 모양·색·재질을 똑같이 하고, 자세·카메라 각도·구도·배경은 명세대로 그립니다. '
+                               '참고 그림의 배경·글자·서 있는 자세는 따라 하지 않습니다.\n'+cast.note(names, first)+'\n'+request)
+                if base:
+                    request = BASE_NOTE+'\n'+request
+                picture = ai.ask_codex_image(request, work, filename, base, cancel, extra=people)
+            with Image.open(picture) as image:
+                rgb = image.convert('RGB')
+                output = work/f'design-{index+1}.jpg'
+                rgb.save(output, quality=94)
+                size = list(rgb.size)
+        except media.Cancelled:
+            raise
+        except Exception as error:   # 한 장이 실패해도 나머지는 계속
+            errors.append(str(error))
+            continue
+        created.append(dict(id=store.uid(), file=store.relative(output), target=target, style=style, prompt=spec,
+                            summary=summary, mood='', seed=seed, size=size, engine=engine, design=True,
+                            base=bool(base), characters=list(design['characters']), created=store.now()))
     if not created and errors:
         raise ValueError(errors[0][:300])
     ai.save_candidates(track['id'], created)

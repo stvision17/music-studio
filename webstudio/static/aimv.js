@@ -1,8 +1,8 @@
 // AI 영상 탭: 씬 구성 컷의 타이밍·확정 이미지로 클립마다 LTX 영상을 만든다.
 // 단계: ① 영상 생성(후보로 쌓임) → ② 확정(나머지 후보 삭제) → ③ SR(1080p 다듬기 → 4K). 가사·제목은 파일 제작에서 얹는다.
-import {esc,icon,time} from './views.js?v=151';
-import {videoTabs} from './production.js?v=151';
-import {overlayChecks} from './screen-overlay.js?v=151';
+import {esc,icon,time} from './views.js?v=153';
+import {videoTabs} from './production.js?v=153';
+import {overlayChecks} from './screen-overlay.js?v=153';
 
 const KINDS=['aimv_prompt','aimv_gen','aimv_sr','aimv_prepare'];
 const inputs={},checks={};let hooks=null;
@@ -20,9 +20,9 @@ function prevKey(clips,i){const p=clips[i-1];if(!p)return null;return p.sr?'sr:'
 
 function comfyBar(o){
   const c=o.comfy||{},busy=o.kinds.length>0;
-  if(!c.running)return `<p class="notice warning">ComfyUI 꺼짐 · 씬 구성에서 켜기</p>`;
-  const state=c.loaded==='ltx'?'<b class="aimv-ready">● LTX-2.5 준비 완료</b>':c.loaded?`<b>● 다른 모델(${c.loaded==='qwen'?'Qwen 이미지':c.loaded}) 사용 중</b>`:'<b>● 모델 대기</b>';
-  return `<div class="row aimv-comfy"><span>ComfyUI ${state}</span>${c.loaded==='ltx'?'':`<button class="btn small" data-aimv="prepare" ${busy?'disabled':''}>AI 영상 생성 준비 · LTX 올리기</button><small class="hint">${c.loaded?'다른 모델을 내리고 ':''}LTX를 올립니다(1~3분). 바로 생성해도 자동으로 올립니다.</small>`}</div>`;
+  if(!c.running)return `<p class="notice warning">ComfyUI 연결 안 됨 · 씬 구성에서 연결</p>`;
+  const state=c.loaded==='ltx'?'<b class="aimv-ready">● LTX-2.5 준비 완료</b>':'<b>● 모델 대기</b>';
+  return `<div class="row aimv-comfy"><span>ComfyUI ${c.ahead?`<b>서버의 앞 작업 ${c.ahead}개를 기다리는 중</b>`:state}</span>${c.loaded==='ltx'?'':`<button class="btn small" data-aimv="prepare" ${busy?'disabled':''}>AI 영상 생성 준비 · LTX 올리기</button><small class="hint">LTX를 올립니다(1분 안팎). 바로 생성해도 자동으로 올립니다.</small>`}</div>`;
 }
 function dock(t,o){
   const clips=t.aimv.clips,busy=o.kinds.length>0,count=s=>clips.filter(c=>statusOf(c)===s).length;
@@ -32,9 +32,9 @@ function dock(t,o){
   return `<div class="mv-dock" role="toolbar" aria-label="AI 영상 클립"><div class="mv-dock-state"><div><b>4K 완료 ${done}/${clips.length}</b><small>확정 ${count('confirmed')} · 후보 검토 ${count('draft')} · 영상 없음 ${count('empty')}</small></div><span class="mv-meter" aria-hidden="true"><i style="width:${pct}%"></i></span>${live?`<span class="mv-live">● ${{aimv_gen:'영상 생성 중',aimv_sr:'SR 진행 중',aimv_prompt:'프롬프트 쓰는 중',aimv_prepare:'LTX 올리는 중'}[live]}</span>`:''}</div>
   <div class="mv-dock-actions">${live?`<button class="btn small" data-aimv="stop">${icon('stop')} 중지</button>`:''}
   ${prompts.length?`<button class="btn small" data-aimv="prompt-all" ${busy?'disabled':''}>✎ 프롬프트 모두 쓰기 · ${prompts.length}개</button>`:''}
-  ${gen.length?`<button class="btn small primary" data-aimv="gen-all" ${busy||!comfy?'disabled':''} title="영상이 없는 클립을 순서대로 만듭니다. 한 클립에 2~4분">${icon('play')} 일괄 영상 생성 · ${gen.length}개 (약 ${Math.ceil(gen.length*3)}분)</button>`:''}
+  ${gen.length?`<button class="btn small primary" data-aimv="gen-all" ${busy||!comfy?'disabled':''} title="영상이 없는 클립을 순서대로 만듭니다. 한 클립에 1분 안팎">${icon('play')} 일괄 영상 생성 · ${gen.length}개 (약 ${gen.length}분)</button>`:''}
   <button class="btn small" data-action="finish-flow">파일 제작으로</button>
-  ${sr.length?`<button class="btn small primary" data-aimv="sr-all" ${busy||!comfy?'disabled':''} title="확정한 클립을 1080p로 다듬고 4K로 올립니다. 한 클립에 약 10분">${icon('play')} 일괄 SR · ${sr.length}개 (약 ${Math.ceil(sr.length*10/6)/10}시간)</button>`:''}</div></div>`;
+  ${sr.length?`<button class="btn small primary" data-aimv="sr-all" ${busy||!comfy?'disabled':''} title="확정한 클립을 1080p로 다듬고 4K로 올립니다. 한 클립에 약 2분">${icon('play')} 일괄 SR · ${sr.length}개 (약 ${sr.length*2}분)</button>`:''}</div></div>`;
 }
 function candidateCard(t,c,cand,i,clips){
   const chosen=c.chosen===cand.id,chain=c.part>0&&cand.start_from&&cand.start_from!==prevKey(clips,i);
@@ -53,7 +53,7 @@ function clipBlock(t,o,c,i,clips){
     :(c.candidates||[]).map(cand=>candidateCard(t,c,cand,i,clips)).join('');
   const actions=working?`<span class="hint mv-live">${c.busy==='sr'?'SR 진행 중… (1080p → 4K)':'영상 생성 중…'}</span>`:c.sr?'':
     `<button class="btn small ${status==='empty'?'primary':''}" data-aimv="gen" data-clip="${c.id}" ${busy||!comfy?'disabled':''}>${status==='empty'?icon('play')+' 영상 생성':'＋ 후보 하나 더 생성'}${needsPrompt(c)?' · 프롬프트부터':''}</button>
-     ${c.chosen?`<button class="btn small primary" data-aimv="sr" data-clip="${c.id}" ${busy||!comfy?'disabled':''}>${icon('play')} SR · 4K (약 10분)</button>`:''}`;
+     ${c.chosen?`<button class="btn small primary" data-aimv="sr" data-clip="${c.id}" ${busy||!comfy?'disabled':''}>${icon('play')} SR · 4K (약 2분)</button>`:''}`;
   return `<div class="mv-cut aimv-clip ${status}" id="aimv-${c.id}"><div class="mv-cut-head"><b>CLIP ${num(i+1)}</b><span class="mv-badge ${status==='done'||status==='confirmed'?'approved':status==='draft'?'review':''}">${LABEL[status]}</span><small>${time(start)} – ${time(end)} · ${(c.frames_out/30).toFixed(1)}초${c.parts>1?` · 이어지는 장면 ${c.part+1}/${c.parts}`:''}</small>${foldable(c)&&!working?`<button class="text-link" data-aimv="fold" data-clip="${c.id}">접기</button>`:''}</div>
   <div class="aimv-body"><img class="aimv-source" src="${sourceUrl(t,c)}" alt="시작 이미지" loading="lazy" title="씬 구성 확정 이미지${c.part>0?' · 이 조각은 앞 조각의 마지막 프레임에서 시작합니다':''}">
   <div class="aimv-fields"><div class="select-field"><div class="aimv-desc-head"><span>움직임 설명 </span>${c.sr||working?'':`<button class="btn small" data-aimv="prompt" data-clip="${c.id}" ${busy?'disabled':''}>✎ Claude로 프롬프트 쓰기</button>`}</div><textarea data-aimv-desc="${c.id}" rows="2" maxlength="500" aria-label="움직임 설명" ${c.sr?'readonly':''} placeholder="예: 커튼이 바람에 천천히 흔들리고 햇빛이 조금씩 밝아진다. 카메라는 아주 느리게 다가간다.">${esc(desc)}</textarea></div>
@@ -108,14 +108,14 @@ document.addEventListener('click',async e=>{
     if(act==='fold'||act==='unfold'){unfold[c.id]=act==='unfold';hooks.render();return document.getElementById('aimv-'+c.id)?.scrollIntoView({block:'nearest'});}
     if(act==='fold-all'){showDone=!showDone;for(const k in unfold)delete unfold[k];return hooks.render();}
     if(act==='import'){hooks.adopt(await hooks.api(`/tracks/${t.id}/aimv/import`,{method:'POST'}));delete checks[t.id];hooks.render();hooks.notify(`씬 구성 컷을 ${hooks.current().aimv.clips.length}개 클립으로 가져왔습니다.`);}
-    else if(act==='prepare'){const j=await hooks.api(`/tracks/${t.id}/aimv/prepare`,{method:'POST'});hooks.onJob(j);hooks.notify('LTX-2.5를 올리고 있습니다. 1~3분 걸립니다.');}
+    else if(act==='prepare'){const j=await hooks.api(`/tracks/${t.id}/aimv/prepare`,{method:'POST'});hooks.onJob(j);hooks.notify('LTX-2.5를 올리고 있습니다. 1분 안팎 걸립니다.');}
     else if(act==='stop'){const j=Object.values(hooks.jobs()).find(j=>j.track_id===t.id&&KINDS.includes(j.kind)&&['running','queued'].includes(j.status));if(j){await hooks.api(`/jobs/${j.id}/cancel`,{method:'POST'});hooks.notify('지금 클립까지만 하고 멈춥니다.');}}
     else if(act==='prompt')await start(t,'prompt',[c.id],'Claude가 그림과 가사를 보고 움직임 프롬프트를 쓰고 있습니다.');
     else if(act==='prompt-all'){const ids=clips.filter(x=>!x.sr&&needsPrompt(x)).map(x=>x.id);await start(t,'prompt',ids,`${ids.length}개 클립의 프롬프트를 쓰고 있습니다.`);}
-    else if(act==='gen')await start(t,'generate',[c.id],'[ComfyUI · LTX] 영상을 만들고 있습니다. 한 클립에 2~4분, 처음엔 모델 로딩으로 더 걸립니다.');
-    else if(act==='gen-all'){const ids=clips.filter(x=>!x.sr&&!(x.candidates||[]).length).map(x=>x.id);if(!confirm(`영상이 없는 ${ids.length}개 클립을 순서대로 만듭니다(약 ${Math.ceil(ids.length*3)}분). 진행할까요?`))return;await start(t,'generate',ids,`${ids.length}개 클립 일괄 생성을 시작했습니다.`);}
-    else if(act==='sr')await start(t,'sr',[c.id],'SR을 시작했습니다. 1080p 다듬기 후 4K로 올립니다(약 10분).');
-    else if(act==='sr-all'){const ids=clips.filter(x=>x.chosen&&!x.sr).map(x=>x.id);if(!confirm(`확정한 ${ids.length}개 클립을 1080p로 다듬고 4K로 올립니다(약 ${Math.ceil(ids.length*10/6)/10}시간). 끝난 클립의 초안과 1080p 중간 파일은 지워집니다. 진행할까요?`))return;await start(t,'sr',ids,`${ids.length}개 클립 일괄 SR을 시작했습니다.`);}
+    else if(act==='gen')await start(t,'generate',[c.id],'[ComfyUI · LTX] 영상을 만들고 있습니다. 한 클립에 1분 안팎, 처음엔 모델 로딩으로 더 걸립니다.');
+    else if(act==='gen-all'){const ids=clips.filter(x=>!x.sr&&!(x.candidates||[]).length).map(x=>x.id);if(!confirm(`영상이 없는 ${ids.length}개 클립을 순서대로 만듭니다(약 ${ids.length}분). 진행할까요?`))return;await start(t,'generate',ids,`${ids.length}개 클립 일괄 생성을 시작했습니다.`);}
+    else if(act==='sr')await start(t,'sr',[c.id],'SR을 시작했습니다. 1080p 다듬기 후 4K로 올립니다(약 2분).');
+    else if(act==='sr-all'){const ids=clips.filter(x=>x.chosen&&!x.sr).map(x=>x.id);if(!confirm(`확정한 ${ids.length}개 클립을 1080p로 다듬고 4K로 올립니다(약 ${ids.length*2}분). 끝난 클립의 초안과 1080p 중간 파일은 지워집니다. 진행할까요?`))return;await start(t,'sr',ids,`${ids.length}개 클립 일괄 SR을 시작했습니다.`);}
     else if(act==='confirm'){const others=(c.candidates||[]).length-1;if(others>0&&!confirm(`이 후보로 확정할까요? 나머지 후보 ${others}개는 삭제됩니다.`))return;hooks.adopt(await hooks.api(`/tracks/${t.id}/aimv/clips/${c.id}/confirm`,{method:'POST',body:JSON.stringify({candidate:b.dataset.cand})}));hooks.render();hooks.notify('확정했습니다. SR을 누르면 4K로 만듭니다.');}
     else if(act==='unconfirm'){hooks.adopt(await hooks.api(`/tracks/${t.id}/aimv/clips/${c.id}/confirm`,{method:'POST',body:JSON.stringify({})}));hooks.render();}
     else if(act==='delete'){const sr=b.dataset.cand==='sr';if(!confirm(sr?'4K 영상을 삭제할까요? 초안은 이미 지워졌으므로 이 클립은 영상 생성부터 다시 해야 합니다.':'이 후보 영상을 삭제할까요?'))return;hooks.adopt(await hooks.api(`/tracks/${t.id}/aimv/clips/${c.id}/candidates/${b.dataset.cand}`,{method:'DELETE'}));hooks.render();}

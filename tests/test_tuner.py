@@ -197,3 +197,144 @@ def test_tuner_needs_login_from_outside(client, tracks, monkeypatch):
     monkeypatch.setattr(auth, 'local_client', lambda request: False)
     for path in ('/api/tuner/spec', f'/api/tuner/tracks/{tracks[0]}'):
         assert client.get(path).status_code == 401
+
+
+def upload(client, track, name, data):
+    return client.post(f'/api/tuner/tracks/{track}/stems', files={'file': (name, data, 'audio/wav')})
+
+
+def test_stems_are_stored_heard_and_rendered(client, monkeypatch):
+    track = add(client, 440)
+    first = upload(client, track, '곡 (Vocals).wav', song(440)).json()
+    both = upload(client, track, 'Bass.wav', song(80)).json()
+    assert [(s['name'], s['kind'], s['fits']) for s in both] == [('곡 (Vocals)', 'vocals', True), ('Bass', 'bass', True)] and first[0]['id'] == both[0]['id']
+    assert '길이' in upload(client, track, 'Drums.wav', song(100, seconds=9)).json()['detail'] and '읽을 수 없는' in upload(client, track, 'x.wav', b'x').json()['detail']
+    assert len(list((store.folder(track)/'stems').iterdir())) == 2   # 거절한 파일은 남지 않는다
+    stems = {s['id']: s['kind'] for s in both}
+    base = client.get('/api/tuner/preset', params={'genre': 'pop', 'stems': True}).json()
+    assert base['values']['s.vocals'] == .5 and base['values']['p.mud_cut_db'] == 0
+    body = {'genre': 'pop', 'off': ['soft'], 'stems': stems, 'start': 1, 'length': 4}
+    info, sound = heard(client.post(f'/api/tuner/tracks/{track}/preview', json=body))
+    assert abs(loudest(sound[0]) - 440) < 2 and info['fit'] is not None
+    info, sound = heard(client.post(f'/api/tuner/tracks/{track}/preview', json={**body, 'values': {'s.vocals': -12, 's.bass': 6}}))
+    assert abs(loudest(sound[1]) - 80) < 2
+    # 볼륨만 바꾸면 스템을 다시 다듬지 않는다(같은 값이면 결과도 같다)
+    chosen = {'genre': 'pop', 'values': {'s.vocals': -12, 's.bass': 6}, 'off': ['soft'], 'stems': stems}
+    done = finish(client, client.post(f'/api/tracks/{track}/jobs', json={'kind': 'tuner', 'tuner': chosen}).json())
+    assert done['status'] == 'done', done
+    now = client.get('/api/workspace').json()['tracks'][track]
+    data, _ = sf.read(store.path(now['master']))
+    assert len(data) == 6 * RATE and abs(loudest(data) - 80) < 2 and now['tuner_settings'] == chosen and now['settings_signature'] == now['master_signature']
+    middle = data[RATE:RATE*5]
+    assert abs(20 * np.log10(np.std(sound[1]) / np.std(middle))) < 1   # 미리듣기와 완성본의 같은 자리
+    # 용량 정리가 스템을 지우지 않는다
+    from webstudio import storage_rules
+    kept = storage_rules.keep_set(store.track(track))
+    assert all(s['file'] in kept for s in store.track(track)['tuner_stems'])
+    # 이름이 같으면 바꾸고, 지우면 파일도 지운다. 없는 스템을 고르면 알려 준다
+    again = upload(client, track, 'Bass.wav', song(90)).json()
+    assert len(again) == 2 and len(list((store.folder(track)/'stems').iterdir())) == 2
+    assert '스템 파일을 찾지' in client.post(f'/api/tuner/tracks/{track}/preview', json=body).json()['detail']
+    left = client.delete(f"/api/tuner/tracks/{track}/stems/{again[0]['id']}").json()
+    assert len(left) == 1 and len(list((store.folder(track)/'stems').iterdir())) == 1
+    store.update(track, source=store.track(track)['source']+'x')   # 다른 음원으로 바꾼 뒤
+    assert client.get(f'/api/tuner/tracks/{track}').json()['stems'][0]['fits'] is False
+
+
+def test_follow_makes_a_master_like_the_reference(client, tmp_path):
+    track, other = add(client, 350), add(client, 1200)
+    for who, sound in (('track:'+other, None), ('file', song(1500, 7))):
+        if sound:
+            made = client.post(f'/api/tracks/{track}/asset', files={'file': ('참고.wav', sound, 'audio/wav')}, data={'kind': 'tuner_reference'}).json()
+            who = 'file:' + made['file']
+        done = finish(client, client.post(f'/api/tracks/{track}/jobs', json={'kind': 'tuner', 'tuner': {'genre': 'pop', 'follow': who}}).json())
+        assert done['status'] == 'done', done
+        now = client.get('/api/workspace').json()['tracks'][track]
+        assert now['master_engine'] == 'tuner' and now['tuner_settings']['follow'] == who and now['settings_signature'] == now['master_signature']
+        info = sf.info(store.path(now['master']))
+        assert info.frames == 6 * RATE and info.subtype == 'PCM_24' and not (store.path(now['master']).parent/'reference').exists()
+    want = store.track(other)['analysis']['lufs']
+    assert now['outputs'][-2]['report']['after']['lufs'] == pytest.approx(want, abs=.1)
+    for bad in ('track:없음', 'library:없음', 'file:tracks/../workspace.json', 'file:'):
+        done = finish(client, client.post(f'/api/tracks/{track}/jobs', json={'kind': 'tuner', 'tuner': {'genre': 'pop', 'follow': bad}}).json())
+        assert done['status'] == 'failed' and '찾' in done['message'] and store.track(track)['master'] == now['master']
+
+
+def test_album_compares_finished_songs_without_changing_them(client):
+    ids = [add(client, f, mastered=True) for f in (410, 420)]
+    quiet = add(client, 430)
+    assert '완성본이 없습니다' in client.post('/api/tuner/album', json={'tracks': [*ids, quiet]}).json()['detail']
+    done = finish(client, client.post(f'/api/tracks/{quiet}/jobs', json={'kind': 'tuner', 'tuner': {'genre': 'pop', 'values': {'m.target_lufs': -22}}}).json())
+    assert done['status'] == 'done', done
+    before = store.snapshot()['tracks']
+    assert client.get(f'/api/tuner/tracks/{quiet}/signature').json() == {'ok': True}
+    found = client.post('/api/tuner/album', json={'tracks': [*ids, quiet], 'anchor': ids[0]}).json()
+    rows = {r['id']: r for r in found['rows']}
+    assert found['anchor'] == ids[0] and rows[quiet]['target'] == pytest.approx(rows[ids[0]]['lufs'], abs=.1) and rows[ids[1]]['target'] is None
+    assert store.snapshot()['tracks'] == before
+    assert client.post('/api/tuner/album', json={'tracks': ids[:1]}).status_code == 422
+    assert client.post('/api/tuner/album', json={'tracks': ids, 'anchor': quiet}).status_code == 400
+
+
+def test_bluetooth_listening_keeps_the_timing(client, tracks):
+    body = {'genre': 'pop', 'off': ['soft'], 'start': 1, 'length': 4}
+    plain, a = heard(client.post(f'/api/tuner/tracks/{tracks[0]}/preview', json=body))
+    packed, b = heard(client.post(f'/api/tuner/tracks/{tracks[0]}/preview', json={**body, 'aac': True}))
+    assert packed['frames'] == plain['frames'] and packed['sounds'] == plain['sounds'] and packed['after']['lufs'] == pytest.approx(plain['after']['lufs'], abs=.3)
+    for k in (0, 1):
+        x, y = a[k][RATE:RATE*2, 0], b[k][RATE:RATE*2, 0]
+        lag = np.argmax(np.correlate(np.pad(y, 200), x, 'valid')) - 200
+        assert lag == 0 and 0 < np.std(x - y) < .2 * np.std(x)   # 자리는 같고, 소리는 압축을 거쳤다
+
+
+def test_stem_preview_follows_the_finished_song(tmp_path):
+    """보컬만 나오는 앞부분에서 보컬을 줄이면 미리듣기도 완성본만큼 작아져야 한다. 짧거나 44.1kHz인 곡도 어긋나지 않는다."""
+    from webstudio import tuner_engine as engine, tuner_worker as worker
+    t, rng = np.arange(24 * RATE) / RATE, np.random.default_rng(2)
+    vocal = .3 * np.sin(2 * np.pi * 400 * t) * (1 + .3 * np.sin(2 * np.pi * 2 * t)) + .02 * rng.standard_normal(len(t))
+    drum = .8 * np.exp(-(t % .5) * 15) * rng.standard_normal(len(t)) * .4 * (t >= 12)
+    write = lambda name, x, rate=RATE: (sf.write(tmp_path/name, x if x.ndim == 2 else np.column_stack([x, x]), rate, subtype='PCM_24'), str(tmp_path/name))[1]
+    song_file = write('song.wav', vocal + drum)
+    files = [('vocals', write('v.wav', vocal[:-int(.3 * RATE)])), ('drums', write('d.wav', drum))]
+    notes = engine.stem_notes(files, 'pop')
+    lufs = engine.loudness(*engine.read(song_file))
+    for level in (0, -9):
+        values = {'s.vocals': level}
+        whole = engine.fitted(engine.stem_mix(engine.stem_parts(engine.read, files, 'pop', notes), 'pop', values, notes)[0], len(t))
+        done = engine.process(whole, RATE, 'pop', values, ['soft'], stems=True)[0]
+        for start in (2, 14):
+            info, _ = worker.preview(song_file, lufs, 'pop', values, ['soft'], start, 8, files, notes)
+            assert info['fit'] > .95 and info['after']['lufs'] == pytest.approx(engine.loudness(done[start*RATE:(start+8)*RATE], RATE), abs=2), (level, start)   # 스템 없이도 이 소리는 1.4dB 어긋난다
+    info, _ = worker.preview(song_file, lufs, 'pop', {}, ['soft'], 16, 8, files, notes)   # 짧은 스템이 끝나는 구간
+    assert info['fit'] > .95
+    short, whole44 = write('s.wav', (vocal + drum)[:6 * RATE]), write('44.wav', media.decode(song_file, rate=44100).T, 44100)
+    cut = [('vocals', write('sv.wav', vocal[:6 * RATE - 100])), ('drums', write('sd.wav', vocal[:6 * RATE] * .1))]
+    assert worker.preview(short, -20, 'pop', {}, ['soft'], 0, 12, cut, engine.stem_notes(cut, 'pop'))[0]['frames'] == 6 * RATE
+    assert worker.preview(whole44, lufs, 'pop', {}, ['soft'], 4, 8, files, notes)[0]['fit'] > .95
+    # 톤 맞추기는 스템을 키운 만큼 덜 움직인다
+    tone, wanted = engine.spectrum(*engine.read(song_file)), engine.spectrum(vocal[:, None].repeat(2, 1), RATE)
+    worker.preview(song_file, lufs, 'pop', {}, ['soft'], 14, 8, files, notes)   # 드럼도 나오는 구간
+    pick = lambda values: worker.match(tone, wanted, RATE, 'pop', values, [], 1, files, notes)['values']
+    assert pick({}) != pick({'s.drums': 12, 's.vocals': -12})
+
+
+def test_mono_stem_keeps_its_size_and_long_names_do_not_collide(client):
+    track, raw = add(client, 510), io.BytesIO()
+    t = np.arange(6 * RATE) / RATE
+    sf.write(raw, .5 * np.sin(2 * np.pi * 510 * t), RATE, format='WAV', subtype='PCM_16')
+    title = '가' * 120
+    for part in ('Vocals', 'Bass'):
+        listed = upload(client, track, f'{title} ({part}).wav', raw.getvalue()).json()
+    assert [s['kind'] for s in listed] == ['vocals', 'bass']
+    data = sf.read(store.path(store.track(track)['tuner_stems'][0]['file']))[0]
+    assert np.max(np.abs(data)) == pytest.approx(.5, abs=.01)
+
+
+def test_tuner_reference_leaves_the_mastering_reference_alone(client):
+    track = add(client, 520)
+    store.update(track, reference_file='tracks/mine.wav', master='tracks/m.wav', master_signature='same')
+    send = lambda: client.post(f'/api/tracks/{track}/asset', files={'file': ('a.wav', song(300), 'audio/wav')}, data={'kind': 'tuner_reference'}).json()['file']
+    first, second = send(), send()
+    now = store.track(track)
+    assert now['reference_file'] == 'tracks/mine.wav' and now['master_signature'] == 'same' and now['tuner_reference'] == second
+    assert store.path(second).is_file() and not store.path(first).exists()

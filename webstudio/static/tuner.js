@@ -1,8 +1,9 @@
 // 사운드 튜너 화면: 원본을 들으며 Bitwize 값을 만지고 완성본으로 만든다. 계산은 서버의 /api/tuner가 한다.
-import {esc} from './views.js?v=151';
-import {STUDY} from './tuner-study.js?v=151';
+import {esc} from './views.js?v=153';
+import {STUDY} from './tuner-study.js?v=153';
 
-const TOOLS = {check: '측정·검사', match: '기준곡 톤', stream: '재생 예측'};
+const TOOLS = {stems: '스템별 다듬기', check: '측정·검사', match: '기준곡', album: '여러 곡 음량', stream: '재생 예측'};
+const NEW = ['stems', 'album'];   // 서버가 아직 모르면 숨긴다
 const PLAY = 'M8 5v14l11-7z', PAUSE = 'M7 5h4v14H7zM13 5h4v14h-4z';
 const num = (v, d = 1, sign = false) => v == null ? '–' : (sign && v > 0 ? '+' : '') + v.toFixed(d);
 const MARKUP = `<div class="tuner">
@@ -22,18 +23,20 @@ const MARKUP = `<div class="tuner">
     <div class="tn-ab" role="group" aria-label="비교"><button data-tn-ab="before" aria-pressed="false">원본</button><button data-tn-ab="after" aria-pressed="true">튜닝</button><button data-tn-ab="cut" aria-pressed="false" disabled>깎인 소리</button></div>
     <label><input id="tn-match" type="checkbox" checked> 음량 맞춰 비교</label>
     <label>구간 <select id="tn-length"><option value="8">8초</option><option value="12" selected>12초</option><option value="20">20초</option></select></label>
-    <label>듣기 <select id="tn-room"><option value="stereo">스테레오</option><option value="mono">한 스피커</option><option value="side">좌우 차이만</option><option value="phone">휴대폰 느낌</option></select></label>
+    <label>듣기 <select id="tn-room"><option value="stereo">스테레오</option><option value="mono">한 스피커</option><option value="side">좌우 차이만</option><option value="phone">휴대폰 느낌</option><option value="aac">블루투스(AAC)</option></select></label>
     <table id="tn-meters"><thead><tr><th></th><th>음량</th><th>피크</th><th title="좌우가 닮은 정도. 1이면 같고, 0보다 작으면 서로 지웁니다">위상</th><th title="한 스피커로 합칠 때 줄어드는 크기">모노</th></tr></thead><tbody></tbody></table>
     <span id="tn-status" role="status" aria-live="polite"></span>
   </div>
-  <input id="tn-refFile" type="file" accept="audio/*,.wav,.mp3,.flac,.m4a" hidden>
+  <input id="tn-refFile" type="file" accept="audio/*,.wav,.mp3,.flac,.m4a" hidden><input id="tn-stemFile" type="file" multiple accept="audio/*,.wav,.mp3,.flac,.m4a" hidden>
 </div>`;
 
-// hooks: ask(제목, 줄들, 단추), openDialog(html), startJob(종류, 내용, 곡), library() → {references, tracks}
-export function createTuner({ask, openDialog, startJob, library}) {
+// hooks: ask(제목, 줄들, 단추), openDialog(html), startJob(종류, 내용, 곡), openTrack(곡), library() → {references, tracks, tools: 서버가 새 도구를 아는지}
+export function createTuner({ask, openDialog, startJob, openTrack, library}) {
 let root = null, track = null, spec = null, song = null, genre = 'pop', base = null, tune = null, step = 'low', view = null;
 let refer = null, done = null, doneFor = '', loadingDone = '', sent = '', failed = false;   // 기준곡, 지금 완성본의 측정값과 그 파일
 let start = 0, which = 'after', ctx = null, nodes = null, t0 = 0, playing = false, busy = false, dirty = false, timer, opening = 0;
+let coded = false;   // 지금 미리듣기가 AAC를 거친 소리인지
+let picked = new Set(), anchor = '', compared = null, comparing = false, leveling = null;   // 여러 곡: 고른 곡, 기준, 결과, 재는 중, 맞추려고 여는 곡
 const $ = id => root.querySelector('#tn-' + id);
 const shown = () => !!root?.isConnected;
 
@@ -46,30 +49,35 @@ async function api(path, options = {}) {
 }
 const get = async path => (await api(path)).json();
 const post = (path, body) => api(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-const settings = () => ({genre, values: tune.values, off: tune.off});
+const stemmed = () => !!Object.keys(tune?.stems || {}).length;
+const settings = () => ({genre, values: tune.values, off: tune.off, ...(stemmed() && {stems: tune.stems})});
 const saveKey = () => `tuner:${song.id}:${song.source}`;
 const mark = s => JSON.stringify(s || null);
 const keep = () => { try { localStorage.setItem(saveKey(), JSON.stringify({...settings(), made: mark(song.saved)})); } catch {} };
-const same = (a, b) => JSON.stringify([a.values, [...a.off].sort()]) === JSON.stringify([b.values, [...b.off].sort()]);
+const plain = s => JSON.stringify([Object.entries(s.values).sort(), [...s.off].sort(), Object.entries(s.stems || {}).sort()]);
+const same = (a, b) => plain(a) === plain(b);
 // 지금 완성본이 이 화면의 값으로 만든 것인지(튜너로 만든 완성본만 견준다)
-const outdated = () => { const made = track?.master_engine === 'tuner' && track.tuner_settings; return made && tune && !(made.genre === genre && same(made, tune)); };
+const outdated = () => { const made = track?.master_engine === 'tuner' && track.tuner_settings; return made && !made.follow && tune && !(made.genre === genre && same({...made, values: {...base.values, ...made.values}}, tune)); };   // 그때 없던 값은 기본값으로 만든 것이다
+
+const mine = v => Object.fromEntries(Object.entries(v).filter(([k]) => k[0] === 'm' || k === 'p.soften'));   // 스템을 켜고 꺼도 그대로 두는 값
+const usable = (list, kinds = {}) => Object.fromEntries((list || []).filter(s => s.fits).map(s => [s.id, kinds[s.id] || s.kind]));
 
 // ── 곡·장르 ──
-async function setGenre(name, saved) {
-  const next = await get('preset?genre=' + encodeURIComponent(name));
+async function setGenre(name, saved, stems = saved?.stems || {}) {
+  const next = await get(`preset?genre=${encodeURIComponent(name)}${Object.keys(stems).length ? '&stems=true' : ''}`);
   if (!shown()) return;
   base = next; genre = name; $('genre').value = name;
-  tune = saved ? {values: {...base.values, ...saved.values}, off: [...saved.off]} : structuredClone(base);
+  tune = {...(saved ? {values: {...base.values, ...saved.values}, off: [...saved.off]} : structuredClone(base)), stems};
   draw();
 }
 async function open(t) {
-  const my = ++opening;
+  const my = ++opening; if (leveling?.id !== t.id) leveling = null;
   stop(); track = t; song = view = done = null; doneFor = sent = ''; failed = false; allow(false); $('play').disabled = true;
   say('곡을 읽고 진단하는 중…'); drawWave(); drawGraph(); meters(); if (tune) { draw(); drawPanel(); }
   try {
     await new Promise(r => setTimeout(r, 250));   // 목록을 훑고 지나가는 곡은 서버에 재 달라고 하지 않는다
     if (my !== opening || !shown()) return;
-    if (!spec) spec = await get('spec');
+    if (!spec?.stems) spec = await get('spec');
     if (my !== opening || !shown()) return;
     $('genres').innerHTML = spec.genres.map(g => `<option value="${esc(g)}">`).join('');
     const opened = await get('tracks/' + t.id);
@@ -77,10 +85,14 @@ async function open(t) {
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem(`tuner:${opened.id}:${opened.source}`)); } catch {}
     if (saved?.made !== mark(opened.saved)) saved = opened.saved;   // 다른 기기에서 새로 완성했으면 여기 남은 옛 값 대신 그 값
+    // 다른 기기에서 스템을 더하거나 뺐으면 지금 있는 스템으로 맞춘다. 하나도 없으면 원본으로 돌아가고 마스터링 값만 남긴다
+    if (Object.keys(saved?.stems || {}).length) { const stems = usable(opened.stems, saved.stems); saved = {...saved, stems, ...(!Object.keys(stems).length && {values: mine(saved.values)})}; }
     await setGenre(saved && spec.genres.includes(saved.genre) ? saved.genre : opened.genre, saved);
     if (my !== opening || !shown()) return;
     song = opened; start = Math.max(0, Math.min(song.duration * .4, song.duration - +$('length').value));
+    for (const s of song.stems || []) s.kind = tune.stems[s.id] || s.kind;
     allow(true); draw(); drawPanel(); refresh(0);
+    if (leveling?.id === t.id) level(leveling);
   } catch (e) { if (my === opening) { failed = true; say(`${e.message} ‘사운드 튜너’를 다시 누르면 다시 엽니다.`, true); } }
 }
 // 진행 중인 작업이 끝날 때까지는 작업실이 단추를 잠근다(data-problem은 '곡을 못 연 상태')
@@ -99,15 +111,23 @@ async function run() {
   busy = true; dirty = false; say('소리를 만드는 중…');
   const id = song.id;
   try {
-    const buffer = await (await post(`tracks/${id}/preview`, {...settings(), start, length: +$('length').value})).arrayBuffer();
+    const buffer = await (await post(`tracks/${id}/preview`, {...settings(), start, length: +$('length').value, ...($('room').value === 'aac' && {aac: true})})).arrayBuffer();
     if (song?.id !== id || !shown()) return;
     const size = new DataView(buffer).getUint32(0, true), info = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, size)));
     const moved = !view || view.start !== info.start || view.frames !== info.frames;
     view = info;
     load(new Int16Array(buffer, 4 + size), info, moved);
-    $('play').disabled = false; say(''); meters(); drawGraph(); drawWave();
-  } catch (e) { say(e.message, true); }
+    $('play').disabled = false; say(info.fit != null && info.fit < .75 ? '스템을 합친 소리가 원본과 다릅니다. 빠진 스템이 있거나 시작 위치가 어긋났는지 확인하세요.' : ''); meters(); drawGraph(); drawWave();
+  } catch (e) { say(e.message, true); if (stemmed()) await resync(id).catch(() => {}); }
   finally { busy = false; if (dirty && song) run(); }
+}
+
+// 다른 탭·기기에서 스템을 바꿨으면 목록을 새로 받아 다시 만든다
+async function resync(id) {
+  const now = (await get('tracks/' + id)).stems || [];
+  if (song?.id !== id || !shown() || JSON.stringify(now.map(s => [s.id, s.fits])) === JSON.stringify(song.stems.map(s => [s.id, s.fits]))) return;
+  for (const s of now) s.kind = tune.stems[s.id] || s.kind;
+  song.stems = now; await useStems(now.some(s => s.fits), true);
 }
 
 // ── 듣기 환경: 귀로 확인할 때만 쓰고 완성본에는 들어가지 않는다 ──
@@ -125,7 +145,7 @@ function room() {
   hear();
   return input;
 }
-function hear() { if (rooms) for (const [k, out] of Object.entries(rooms.outs)) out.gain.setTargetAtTime(k === $('room').value ? 1 : 0, ctx.currentTime, .01); }
+function hear() { if (rooms) for (const [k, out] of Object.entries(rooms.outs)) out.gain.setTargetAtTime(k === ($('room').value === 'aac' ? 'stereo' : $('room').value) ? 1 : 0, ctx.currentTime, .01); }
 
 // ── 재생: 원본·튜닝·깎인 소리를 같은 시각에 돌리고 볼륨만 바꾼다 ──
 function load(pcm, info, moved) {
@@ -182,12 +202,12 @@ function draw() {
   $('steps').innerHTML = spec.steps.map(s => {
     const off = tune.off.includes(s.id), changed = s.fields.some(f => tune.values[f.key] !== base.values[f.key]) || off !== base.off.includes(s.id);
     return row(s.id, s.name + (changed ? ' <span class="edited" title="기본값에서 바뀜">●</span>' : ''), off ? 'bypass' : '', s.fixed ? '' : `<input type="checkbox" data-tn-switch="${s.id}" ${off ? '' : 'checked'} aria-label="${s.name} 켜기">`);
-  }).join('') + `<div class="tn-tools">${Object.entries(TOOLS).map(([id, name]) => row(id, name, '')).join('')}</div>`;
+  }).join('') + `<div class="tn-tools">${Object.entries(TOOLS).filter(([id]) => library().tools || !NEW.includes(id)).map(([id, name]) => row(id, name, '')).join('')}</div>`;
   // 진단은 원본 기준이라 그대로 두고, 값을 맞춘 진단은 흐리게 하며 무엇을 어떻게 맞췄는지 옆에 적는다
   const issues = song?.issues || [];
   const how = i => Object.keys(i.values).map(k => { const f = spec.steps.flatMap(s => s.fields).find(f => f.key === k); return `${f.label} ${tune.values[k]}${f.unit}`; }).join(', ');
-  $('issues').innerHTML = !song ? '' : issues.length ? `진단 ${issues.map(i => fixed(i) ? `<b class="done">${i.name} ✓</b> ${how(i)}` : `<b>${i.name}</b>`).join('')}` : '진단: 눈에 띄는 문제 없음';
-  $('fix').hidden = !issues.some(i => i.step && !fixed(i));
+  $('issues').innerHTML = !song ? '' : stemmed() ? '진단: 스템마다 재서 자동으로 맞춥니다' : issues.length ? `진단 ${issues.map(i => fixed(i) ? `<b class="done">${i.name} ✓</b> ${how(i)}` : `<b>${i.name}</b>`).join('')}` : '진단: 눈에 띄는 문제 없음';
+  $('fix').hidden = stemmed() || !issues.some(i => i.step && !fixed(i));
 }
 // 지금 완성본은 '측정·검사'나 '재생 예측'을 볼 때 한 번만 잰다
 async function loadDone() {
@@ -201,6 +221,24 @@ async function loadDone() {
 const wait = () => track?.master && doneFor !== track.master ? '<p>지금 완성본을 재는 중…</p>' : '';
 const old = () => outdated() ? '<p>값을 바꿨습니다. 완성본에 넣으려면 ‘완성본 만들기’를 누르세요.</p>' : '';
 const PANELS = {
+  stems() {
+    const list = song?.stems || [], add = `<button class="btn wide" data-tn-stems ${song ? '' : 'disabled'}>스템 파일 넣기</button>`;
+    if (!list.length) return `<p>보컬·드럼·베이스처럼 나눠 받은 파일을 넣으면 악기마다 따로 다듬어 합칩니다.</p>${add}`;
+    const used = list.filter(s => s.fits), kinds = [...new Set(used.map(s => s.kind))];
+    return `<label class="tn-pick"><input id="tn-stemUse" type="checkbox" ${stemmed() ? 'checked' : ''} ${used.length ? '' : 'disabled'}> 스템으로 만들기</label>
+      <ul class="tn-files">${list.map(s => `<li><span title="${esc(s.name)}">${esc(s.name)}</span>${s.fits ? `<select data-tn-kind="${s.id}" aria-label="${esc(s.name)} 악기">${Object.entries(spec.stems || {}).map(([k, n]) => `<option value="${k}" ${k === s.kind ? 'selected' : ''}>${n}</option>`).join('')}</select>` : '<em>음원이 바뀜</em>'}<button data-tn-unstem="${s.id}" aria-label="${esc(s.name)} 빼기" title="빼기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>`).join('')}</ul>
+      ${stemmed() ? kinds.map(k => field({key: 's.' + k, label: spec.stems[k] + ' 크기', min: -12, max: 12, step: .5, unit: 'dB'})).join('') : ''}${add}`;
+  },
+  album() {
+    const all = library().tracks, name = id => esc(all.find(t => t.id === id)?.name || '');
+    for (const id of picked) if (!all.some(t => t.id === id)) picked.delete(id);
+    if (compared) return `<table class="tn-album"><thead><tr><th>곡</th><th>음량</th><th>차이</th><th></th></tr></thead><tbody>${compared.rows.map(r => `<tr><td title="${name(r.id)}">${name(r.id)}${r.tilt ? `<small>${[['저음', r.d_low], ['보컬', r.d_vocal]].filter(([, v]) => Math.abs(v) > 2).map(([n, v]) => `${n} ${num(v, 1, true)}dB`).join(' ')}</small>` : ''}</td><td>${num(r.lufs)}</td><td class="big">${r.id === compared.anchor ? '기준' : num(r.d_lufs, 1, true)}</td><td>${r.target == null ? '' : `<button class="btn small" data-tn-level="${r.id}">맞추기</button>`}</td></tr>`).join('')}</tbody></table>
+      <p>‘맞추기’는 그 곡을 열고 목표 음량${compared.rows.some(r => r.tilt) ? '과 전체 기울기를' : '을'} 기준곡에 맞춥니다. 들어 보고 완성본을 만드세요.</p><div class="tn-next"><button class="btn" data-tn-repick>다시 고르기</button><button class="btn" data-tn-compare ${comparing ? 'disabled' : ''}>다시 견주기</button></div>`;
+    return `<div class="tn-next"><button class="btn small" data-tn-all="1">모두 고르기</button><button class="btn small" data-tn-all="">모두 빼기</button></div>
+      <ul class="tn-files songs">${all.map(t => `<li><label><input type="checkbox" data-tn-song="${t.id}" ${picked.has(t.id) ? 'checked' : ''}><span title="${esc(t.name)}">${esc(t.name)}</span></label></li>`).join('') || '<li>완성본이 있는 곡이 없습니다.</li>'}</ul>
+      <label class="tn-pick">기준 <select id="tn-anchor"><option value="">자동</option>${all.filter(t => picked.has(t.id)).map(t => `<option value="${t.id}" ${t.id === anchor ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>
+      <button class="btn primary wide" data-tn-compare ${picked.size > 1 && !comparing ? '' : 'disabled'}>완성본 음량 견주기</button>`;
+  },
   check() {
     if (!song) return '<p>곡을 열면 측정합니다.</p>';
     loadDone();
@@ -211,13 +249,14 @@ const PANELS = {
       <h3>${done ? '완성본' : '원본'} 검사 · ${bad ? `살펴볼 것 ${bad}개` : '문제 없음'}</h3><ul class="tn-checks">${checks.map(c => `<li><b class="${c.ok ? 'ok' : 'bad'}">${c.ok ? '✓' : '!'}</b><span>${c.name}</span><span>${c.value}</span>${c.ok ? '' : `<small>${c.advice}</small>`}</li>`).join('')}</ul>`;
   },
   match() {
-    const {references, tracks} = library(), option = (kind, id, name) => `<option value="${kind}:${esc(id)}">${esc(name)}</option>`;
-    const pick = `<label class="tn-pick">기준곡 <select id="tn-pick"><option value="">고르기</option><optgroup label="내장 기준곡">${references.map(r => option('library', r, r)).join('')}</optgroup><optgroup label="작업실 완성본">${tracks.filter(t => t.id !== track?.id).map(t => option('track', t.id, t.name)).join('')}</optgroup></select></label><button class="btn wide" data-tn-file>파일에서 고르기</button>`;
+    const {references, tracks} = library(), option = (kind, id, name) => `<option value="${kind}:${esc(id)}" ${refer?.follow === `${kind}:${id}` ? 'selected' : ''}>${esc(name)}</option>`;
+    const pick = `<label class="tn-pick">기준곡 <select id="tn-pick"><option value="">${refer?.file ? esc(refer.name) : '고르기'}</option><optgroup label="내장 기준곡">${references.map(r => option('library', r, r)).join('')}</optgroup><optgroup label="작업실 완성본">${tracks.filter(t => t.id !== track?.id).map(t => option('track', t.id, t.name)).join('')}</optgroup></select></label><button class="btn wide" data-tn-file>파일에서 고르기</button>`;
     if (!refer) return `<p>닮고 싶은 곡을 고르면 그래프에 초록 선으로 겹쳐 보이고, EQ를 그 방향으로 맞출 수 있습니다.</p>${pick}`;
     const a = song?.measure, b = refer.measure;
-    return `<p><b>${esc(refer.name)}</b></p><table><thead><tr><th></th><th>내 곡</th><th>기준곡</th></tr></thead><tbody>${[['평균 음량', 'lufs'], ['크기 변화', 'lra'], ['피크와 평균의 차', 'plr'], ['위상', 'phase', 2]].map(([n, k, d]) => `<tr><td>${n}</td><td>${num(a?.[k], d)}</td><td>${num(b[k], d)}</td></tr>`).join('')}</tbody></table>
+    return `${pick}<table><thead><tr><th></th><th>내 곡</th><th>기준곡</th></tr></thead><tbody>${[['평균 음량', 'lufs'], ['크기 변화', 'lra'], ['피크와 평균의 차', 'plr'], ['위상', 'phase', 2]].map(([n, k, d]) => `<tr><td>${n}</td><td>${num(a?.[k], d)}</td><td>${num(b[k], d)}</td></tr>`).join('')}</tbody></table>
       <div class="tn-field"><label for="tn-amount">따라가는 정도</label><input id="tn-amount" type="number" min="0" max="100" step="5" value="60"><span>%</span></div>
-      <button class="btn primary wide" data-tn-match ${song ? '' : 'disabled'}>톤 맞추기</button><p>저음·탁함·선명도·날카로움·고음 값을 기준곡 쪽으로 옮깁니다. 왼쪽에 ●가 붙은 단계가 바뀐 곳입니다.</p>${pick}`;
+      <button class="btn primary wide" data-tn-match ${song ? '' : 'disabled'}>톤 맞추기</button><p>EQ 값만 기준곡 쪽으로 옮깁니다.</p>
+      ${library().tools ? `<h3>통째로 따라가기</h3><p>왼쪽 단계 값 대신 음색·음량을 기준곡에 그대로 맞춥니다.</p><button class="btn wide" data-action="tuner-follow" ${song ? '' : 'disabled'}>기준곡처럼 완성본 만들기</button>` : ''}`;
   },
   stream() {
     loadDone();
@@ -226,11 +265,11 @@ const PANELS = {
     return `${wait()}${old()}<p>${done ? '완성본' : '원본'}을 올렸을 때 서비스가 음량을 맞추느라 바꾸는 크기입니다.</p><table><thead><tr><th></th><th>기준</th><th>바뀜</th><th>피크</th></tr></thead><tbody>${list.map(p => `<tr><td>${p.name}${p.official ? '' : ' *'}</td><td>${p.target}</td><td class="big">${num(p.gain, 1, true)}</td><td>${num(p.peak)}${p.limited ? ' 눌림' : ''}</td></tr>`).join('')}</tbody></table><p>* 회사가 발표하지 않은 알려진 값입니다. 작은 곡을 키워 주는지도 자료마다 달라 줄이는 경우만 계산합니다.</p>`;
   },
 };
+const field = f => `<div class="tn-field"><label for="tn-${f.key}">${f.label}</label><input id="tn-${f.key}" type="number" data-tn-key="${f.key}" min="${f.min}" max="${f.max}" step="${f.step}" value="${tune.values[f.key]}"><span>${f.unit}</span><input type="range" data-tn-key="${f.key}" min="${f.min}" max="${f.max}" step="${f.step}" value="${tune.values[f.key]}" aria-label="${f.label}"></div>`;
 function drawPanel() {
   if (!spec || !tune) return;
   if (TOOLS[step]) { $('panel').innerHTML = `<div class="tn-panel-head"><h2>${TOOLS[step]}</h2><button class="btn small" data-tn-study>공부</button></div>${PANELS[step]()}`; return; }
   const s = spec.steps.find(x => x.id === step);
-  const field = f => `<div class="tn-field"><label for="tn-${f.key}">${f.label}</label><input id="tn-${f.key}" type="number" data-tn-key="${f.key}" min="${f.min}" max="${f.max}" step="${f.step}" value="${tune.values[f.key]}"><span>${f.unit}</span><input type="range" data-tn-key="${f.key}" min="${f.min}" max="${f.max}" step="${f.step}" value="${tune.values[f.key]}" aria-label="${f.label}"></div>`;
   const more = s.fields.filter(f => f.adv);
   $('panel').innerHTML = `<div class="tn-panel-head"><h2>${s.name}</h2><button class="btn small" data-tn-study>공부</button><button class="btn small" data-tn-reset>기본값</button></div>${s.fields.filter(f => !f.adv).map(field).join('')}${more.length ? `<details><summary>자세히</summary>${more.map(field).join('')}</details>` : ''}`;
 }
@@ -349,9 +388,70 @@ function drawWhen() {
 
 // ── 조작 ──
 function move(to) { if (!song) return; start = Math.max(0, Math.min(to, song.duration - +$('length').value)); drawWave(); refresh(); }
-async function choose(ask) {
+// 스템을 켜고 끈다. 켜면 악기마다 다듬으므로 전체 EQ 값은 0에서, 끄면 장르 기본값에서 다시 시작한다. 마스터링 값은 그대로 둔다
+async function useStems(on, sure = false) {
+  const id = song.id, old = tune, stems = on ? usable(song.stems) : {};
+  if (on && stemmed()) { tune.stems = stems; draw(); drawPanel(); refresh(0); return; }
+  const edited = JSON.stringify({...old.values, ...mine(base.values)}) !== JSON.stringify({...base.values, ...mine(base.values)});
+  if (!sure && edited && !await ask(on ? '스템별로 다듬을까요?' : '원본으로 돌아갈까요?', ['직접 바꾼 EQ 값이 기본값으로 돌아갑니다. 음량·컴프레서 값은 그대로입니다.'], '바꾸기')) return drawPanel();
+  if (song?.id !== id || !shown()) return;
+  await setGenre(genre, null, stems);
+  if (song?.id !== id || !shown()) return;
+  Object.assign(tune.values, mine(old.values)); tune.off = [...old.off];
+  draw(); drawPanel(); refresh(0);
+}
+async function addStems(files) {
+  const id = song.id, name = track.name, here = () => song?.id === id && shown(), failures = []; let added = 0;
+  for (const [k, file] of files.entries()) {   // 다른 곡으로 옮겨도 나머지를 마저 넣는다
+    if (here()) say(`스템 넣는 중 ${k + 1}/${files.length} · ${file.name}`);
+    const form = new FormData(); form.append('file', file);
+    try {
+      const list = await (await api(`tracks/${id}/stems`, {method: 'POST', body: form})).json();
+      if (!here()) continue;
+      for (const s of list) s.kind = song.stems.find(x => x.id === s.id)?.kind || s.kind;   // 여기서 고친 악기는 그대로
+      song.stems = list; added++;
+    } catch (x) { failures.push(`${file.name}: ${x.message}`); }
+  }
+  if (here()) { say(''); if (step === 'stems') drawPanel(); if (added) await useStems(true); }
+  if (failures.length) openDialog(`<h2>넣지 못한 스템 · ${esc(name)}</h2>${failures.map(f => `<p>${esc(f)}</p>`).join('')}`);
+}
+async function compare() {
+  comparing = true; drawPanel();
+  try {
+    const ids = [...picked];
+    for (const [k, id] of ids.entries()) { say(`완성본 재는 중 ${k + 1}/${ids.length}`); await get(`tracks/${id}/signature`); if (!shown()) return; }
+    const found = await (await post('album', {tracks: ids, anchor: picked.has(anchor) ? anchor : null})).json();
+    if (!shown()) return;
+    // 완성본에 이미 든 기울기에 더해야 하므로 만들 때 값을 적어 둔다
+    for (const r of found.rows) { const t = library().tracks.find(t => t.id === r.id), s = t?.master_engine === 'tuner' && t.tuner_settings; r.made = s && !s.follow && !s.off.includes('high') && s.values['m.tilt_db'] || 0; }
+    compared = found; say('');
+  } catch (x) { say(x.message, true); }
+  finally { comparing = false; if (shown() && step === 'album') drawPanel(); }
+}
+function level(to) {
+  leveling = null;
+  // 밖에서 마스터링을 끝낸 음원은 이미 다듬은 소리다. 음량(과 기울기)만 바꾸고 다른 단계는 거치지 않는다
+  if (track.premastered && track.master_engine === 'external') tune.off = spec.steps.filter(s => !s.fixed).map(s => s.id);
+  tune.values['m.target_lufs'] = to.target;
+  if (to.tilt) {
+    if (tune.off.includes('high')) for (const f of spec.steps.find(s => s.id === 'high').fields) if (f.neutral != null) tune.values[f.key] = f.neutral;   // 꺼 둔 고음 값은 되살리지 않는다
+    tune.off = tune.off.filter(x => x !== 'high'); tune.values['m.tilt_db'] = Math.round(Math.max(-.5, Math.min(.5, to.made + to.tilt)) * 100) / 100;
+  }
+  step = spec.steps.find(s => s.fields.some(f => f.key === 'm.target_lufs')).id; draw(); drawPanel(); drawGraph(); refresh(0);
+}
+async function make(extra, title, lines, sure) {
+  if (!song) return;
+  const id = song.id, body = structuredClone(settings());
+  if (sure && !await ask(title, [...lines, '지금 완성본 파일은 지우지 않습니다.'], '새로 만들기')) return;
+  if (extra.file) {
+    const form = new FormData(); form.append('kind', 'tuner_reference'); form.append('file', extra.file);
+    say('기준곡을 올리는 중…'); extra = {follow: 'file:' + (await (await api(`../tracks/${id}/asset`, {method: 'POST', body: form})).json()).file}; say('');
+  }
+  await startJob('tuner', {tuner: {...body, ...extra}}, id); sent = mark({...body, ...extra});
+}
+async function choose(ask, from) {
   say('기준곡을 재는 중…');
-  try { const r = await (await ask()).json(); if (!shown()) return; refer = r; say(''); root.querySelector('.tn-legend .r').hidden = false; drawGraph(); if (step === 'match') drawPanel(); }
+  try { const r = await (await ask()).json(); if (!shown()) return; refer = {...r, ...from}; say(''); root.querySelector('.tn-legend .r').hidden = false; drawGraph(); if (step === 'match') drawPanel(); }
   catch (x) { say(x.message, true); if (shown() && step === 'match') drawPanel(); }
 }
 function bind() {
@@ -364,14 +464,15 @@ function bind() {
     if (!song || name === genre) return;
     const id = song.id;
     if (!same(tune, base) && !await ask('장르를 바꿀까요?', ['바꾼 값이 새 장르의 기본값으로 돌아갑니다.'], '바꾸기')) return;
-    try { if (song?.id === id) { await setGenre(name); drawPanel(); refresh(0); } } catch (x) { say(x.message, true); }
+    try { if (song?.id === id) { await setGenre(name, null, tune.stems); drawPanel(); refresh(0); } } catch (x) { say(x.message, true); }
   };
   $('wave').onclick = e => { const r = e.target.getBoundingClientRect(); move((e.clientX - r.left) / r.width * song?.duration - +$('length').value / 2); };
   $('wave').onkeydown = e => { const d = {ArrowLeft: -5, ArrowRight: 5}[e.key]; if (d) { e.preventDefault(); move(start + d); } };
   $('length').onchange = () => move(start);
   $('play').onclick = () => setPlaying(!playing);
   $('match').onchange = mix;
-  $('room').onchange = hear; hear();
+  $('room').querySelector('[value=aac]').hidden = !library().tools;
+  $('room').onchange = () => { hear(); if (($('room').value === 'aac') !== coded) { coded = !coded; refresh(0); } }; coded = false; hear();
   $('over').checked = localStorage.getItem('tuner-overlay') === '1';
   $('over').onchange = () => { try { localStorage.setItem('tuner-overlay', $('over').checked ? '1' : ''); } catch {} drawGraph(); };
   root.querySelectorAll('[data-tn-ab]').forEach(b => b.onclick = () => { which = b.dataset.tnAb; mix(); });
@@ -382,6 +483,7 @@ function bind() {
     draw(); $('steps').querySelector(`[data-tn-switch="${id}"]`).focus(); refresh(0);
   };
   $('panel').addEventListener('input', e => {
+    if (e.target.dataset.tnSong) { picked[e.target.checked ? 'add' : 'delete'](e.target.dataset.tnSong); const at = $('panel').querySelector('.songs').scrollTop; drawPanel(); $('panel').querySelector('.songs').scrollTop = at; $('panel').querySelector(`[data-tn-song="${e.target.dataset.tnSong}"]`).focus(); return; }
     const key = e.target.dataset.tnKey, v = e.target.valueAsNumber;
     if (!key || !Number.isFinite(v)) return;
     tune.values[key] = Math.min(+e.target.max, Math.max(+e.target.min, v));
@@ -391,10 +493,31 @@ function bind() {
   });
   $('panel').addEventListener('change', e => {
     if (e.target.dataset.tnKey) e.target.value = tune.values[e.target.dataset.tnKey];
-    if (e.target.id === 'tn-pick' && e.target.value) { const [kind, ...id] = e.target.value.split(':'); choose(() => api(`reference?kind=${kind}&id=${encodeURIComponent(id.join(':'))}`)); }
+    if (e.target.id === 'tn-pick' && e.target.value) { const from = e.target.value, [kind, ...id] = from.split(':'); choose(() => api(`reference?kind=${kind}&id=${encodeURIComponent(id.join(':'))}`), {follow: from}); }
+    if (e.target.id === 'tn-anchor') anchor = e.target.value;
+    if (e.target.id === 'tn-stemUse') useStems(e.target.checked).catch(x => { say(x.message, true); drawPanel(); }).then(() => shown() && $('stemUse')?.focus());
+    if (e.target.dataset.tnKind) { song.stems.find(s => s.id === e.target.dataset.tnKind).kind = e.target.value; if (stemmed()) { useStems(true); $('panel').querySelector(`[data-tn-kind="${e.target.dataset.tnKind}"]`)?.focus(); } }
   });
   $('panel').onclick = async e => {
+    const out = e.target.closest('[data-tn-unstem]')?.dataset.tnUnstem, to = e.target.closest('[data-tn-level]')?.dataset.tnLevel;
     if (e.target.closest('[data-tn-file]')) $('refFile').click();
+    else if (e.target.closest('[data-tn-stems]')) $('stemFile').click();
+    else if (out) {
+      const id = song.id;
+      if (!await ask('이 스템을 뺄까요?', [`‘${song.stems.find(s => s.id === out).name}’ 파일을 작업실에서 지웁니다. 원본 음원과 완성본은 그대로입니다.`], '빼기')) return;
+      try {
+        const list = await (await api(`tracks/${id}/stems/${out}`, {method: 'DELETE'})).json();
+        if (song?.id !== id || !shown()) return;
+        song.stems = song.stems.filter(s => list.some(x => x.id === s.id));
+        if (stemmed()) await useStems(song.stems.some(s => s.fits), true); else drawPanel();
+      } catch (x) { say(x.message, true); }
+    } else if (e.target.closest('[data-tn-all]')) { picked = new Set(e.target.closest('[data-tn-all]').dataset.tnAll ? library().tracks.map(t => t.id) : []); drawPanel(); }
+    else if (e.target.closest('[data-tn-repick]')) { compared = null; drawPanel(); }
+    else if (e.target.closest('[data-tn-compare]')) compare();
+    else if (to) {
+      leveling = compared.rows.find(r => r.id === to);
+      if (song?.id === to) level(leveling); else openTrack(to).catch(x => { leveling = null; say(x.message, true); });
+    }
     else if (e.target.closest('[data-tn-match]')) {
       const id = song.id;
       try {
@@ -418,8 +541,9 @@ function bind() {
     const file = e.target.files[0]; e.target.value = '';
     if (!file) return;
     const form = new FormData(); form.append('file', file);
-    choose(() => api('reference', {method: 'POST', body: form}));
+    choose(() => api('reference', {method: 'POST', body: form}), {file});
   };
+  $('stemFile').onchange = e => { const files = [...e.target.files]; e.target.value = ''; if (files.length && song) addStems(files); };
 }
 addEventListener('keydown', e => {
   if (!shown() || document.querySelector('dialog[open]') || e.ctrlKey || e.altKey || e.metaKey || e.target.matches('input:not([type=range],[type=checkbox]), select, textarea')) return;
@@ -434,6 +558,7 @@ return {
     if (shown() && track?.id === t.id && track.source === t.source) {
       const changed = track.master !== t.master; track = t;
       if (!song) { if (failed) open(t); return; }   // 여는 중이면 기다린다
+      if (library().tools && !song.stems) return open(t);   // 서버가 그 사이 새 기능을 갖고 다시 켜졌다
       // 여기서 보낸 값으로 완성됐을 때만 '지금 값이 최신'이다(취소하거나 다른 기기에서 만든 것은 아니다)
       if (changed && sent && sent === mark(t.tuner_settings)) { sent = ''; song.saved = t.tuner_settings; keep(); step = 'check'; draw(); drawGraph(); }
       if (changed || step === 'check') drawPanel();
@@ -443,11 +568,8 @@ return {
     open(t);
   },
   leave() { if (root) { opening++; stop(); song = null; watch.disconnect(); root = null; } },
-  async render() {
-    if (!song) return;
-    const id = song.id, body = structuredClone(settings());
-    if (track.master && (track.master_engine !== 'tuner' || mark(track.tuner_settings) !== mark(song.saved)) && !await ask('완성본을 바꿀까요?', ['지금 완성본이 이 화면의 값으로 새로 만든 소리로 바뀝니다. MP3와 영상은 다시 만들어야 새 소리가 들어갑니다.', '지금 완성본 파일은 지우지 않습니다.'], '새로 만들기')) return;
-    await startJob('tuner', {tuner: body}, id); sent = mark(body);
-  },
+  render: () => make({}, '완성본을 바꿀까요?', ['지금 완성본이 이 화면의 값으로 새로 만든 소리로 바뀝니다. MP3와 영상은 다시 만들어야 새 소리가 들어갑니다.'],
+    track?.master && (track.master_engine !== 'tuner' || track.tuner_settings?.follow || JSON.stringify(Object.entries(track.tuner_settings?.stems || {}).sort()) !== JSON.stringify(Object.entries(tune?.stems || {}).sort()) || mark(track.tuner_settings) !== mark(song?.saved))),
+  follow: () => make(refer.file ? {file: refer.file} : {follow: refer.follow}, '기준곡처럼 바꿀까요?', [`지금 완성본이 ‘${refer.name}’의 음색과 음량을 따라 새로 만든 소리로 바뀝니다. MP3와 영상은 다시 만들어야 새 소리가 들어갑니다.`], track?.master),
 };
 }

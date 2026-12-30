@@ -1,7 +1,7 @@
 """가사로 영상 배경 이미지 만들기. 엔진:
 - codex : Codex CLI(codex exec)가 가사·화풍·참고 이미지를 읽고 내장 image_gen 도구로 그린다. (기본, GPU 미사용)
 - claude: Claude CLI가 SVG(벡터) 일러스트를 직접 그린다. 화면에서 JPG로 변환해 적용. (화면에서는 숨김)
-- comfy : Claude가 장면 지시문을 쓰고 로컬 ComfyUI의 FLUX가 그린다. (PC 안정성 문제로 잠금, 워크플로 시험 후 연결)
+- comfy : Claude가 장면 지시문을 쓰고 ComfyUI 서버(comfy.py)의 Qwen Image가 그린다.
 결과는 후보로 보관하고 사용자가 골라 적용한다."""
 from __future__ import annotations
 
@@ -38,16 +38,16 @@ ENGINE_NAMES = {'codex': 'Codex', 'comfy': 'ComfyUI', 'claude': 'Claude'}
 
 
 def active_engine():
-    """그림 엔진은 ComfyUI 가동 여부로 정한다: 가동 중이면 ComfyUI만, 꺼져 있으면 Codex만."""
+    """그림 엔진은 ComfyUI 연결 여부로 정한다: 연결되어 있으면 ComfyUI만, 끊겨 있으면 Codex만."""
     return 'comfy' if COMFY_ENABLED and comfy.running() else 'codex'
 
 
 def check_engine(engine):
     active = active_engine()
     if engine == 'codex' and active == 'comfy':
-        raise ValueError('ComfyUI가 가동 중이라 Codex 생성은 꺼져 있습니다. ComfyUI를 종료하면 Codex로 그릴 수 있습니다.')
+        raise ValueError('ComfyUI와 연결되어 있어 Codex 생성은 꺼져 있습니다. ComfyUI 연결을 끊으면 Codex로 그릴 수 있습니다.')
     if engine == 'comfy' and active == 'codex':
-        raise ValueError('ComfyUI 서버가 꺼져 있습니다. ‘ComfyUI 가동’ 버튼으로 먼저 켜 주세요.')
+        raise ValueError('ComfyUI 서버와 연결되어 있지 않습니다. ‘ComfyUI 연결’ 버튼을 먼저 눌러 주세요.')
     return engine
 SVG_SIZES = {'9:16': (1080, 1920), '16:9': (1920, 1080), '1:1': (1080, 1080)}
 SVG_STYLES = {
@@ -757,26 +757,23 @@ def process_comfy(job_id, track, options, work, cancel, aspect, reference):
     comfy.require_running()
     group = group_for(track['id'], style, bool(reference))
     created, errors = [], []
-    try:
-        for index, scene in enumerate(scenes):
-            jobs.progress(job_id, .15+.8*index/len(scenes), f'[ComfyUI] Qwen Image로 그리는 중 ({index+1}/{len(scenes)})')
-            prompt, negative = comfy_prompt(scene['prompt'], reference, group)
-            seed = random.randint(1, 2**48)
-            try:
-                png = comfy.generate(prompt, width, height, seed, cancel, negative=negative)
-            except media.Cancelled:
-                raise
-            except Exception as error:   # 한 장이 실패해도 나머지는 계속
-                errors.append(str(error))
-                continue
-            with Image.open(io.BytesIO(png)) as image:
-                output = work/f'comfy-{index+1}.jpg'
-                image.convert('RGB').save(output, quality=94)
-            created.append(dict(id=store.uid(), file=store.relative(output), target=target, style=style,
-                                prompt=scene['prompt'], summary=scene.get('summary_ko', '') or options.get('description', ''),
-                                mood=mood, seed=seed, size=[width, height], engine='comfy', created=store.now()))
-    finally:
-        comfy.free()
+    for index, scene in enumerate(scenes):
+        jobs.progress(job_id, .15+.8*index/len(scenes), f'[ComfyUI] Qwen Image로 그리는 중 ({index+1}/{len(scenes)})')
+        prompt, negative = comfy_prompt(scene['prompt'], reference, group)
+        seed = random.randint(1, 2**48)
+        try:
+            png = comfy.generate(prompt, width, height, seed, cancel, negative=negative)
+        except media.Cancelled:
+            raise
+        except Exception as error:   # 한 장이 실패해도 나머지는 계속
+            errors.append(str(error))
+            continue
+        with Image.open(io.BytesIO(png)) as image:
+            output = work/f'comfy-{index+1}.jpg'
+            image.convert('RGB').save(output, quality=94)
+        created.append(dict(id=store.uid(), file=store.relative(output), target=target, style=style,
+                            prompt=scene['prompt'], summary=scene.get('summary_ko', '') or options.get('description', ''),
+                            mood=mood, seed=seed, size=[width, height], engine='comfy', created=store.now()))
     if not created and errors:
         raise ValueError(errors[0][:300])
     save_candidates(track['id'], created)
@@ -880,7 +877,7 @@ def ai_status():
     return result
 
 
-# ---------- ComfyUI 가동 · 종료 ----------
+# ---------- ComfyUI 연결 · 끊기 ----------
 
 def comfy_enabled():
     if not COMFY_ENABLED:
@@ -894,7 +891,7 @@ def comfy_state():
 
 
 def drawing_jobs():
-    """진행·대기 중인 AI 그림 작업. 이 동안에는 엔진이 바뀌지 않도록 ComfyUI 가동·종료를 막는다."""
+    """진행·대기 중인 AI 그림 작업. 이 동안에는 엔진이 바뀌지 않도록 ComfyUI 연결·끊기를 막는다."""
     with store.LOCK:
         return [dict(j) for j in store.STATE['jobs'].values()
                 if j['status'] in ('queued', 'running') and j['kind'] in ('ai_image', 'i2mv_cut', 'i2mv_auto')]
@@ -904,9 +901,7 @@ def drawing_jobs():
 def comfy_start():
     comfy_enabled()
     if drawing_jobs() and not comfy.running():
-        raise ValueError('Codex로 그리는 작업이 진행 중입니다. 작업이 끝나거나 취소한 뒤 ComfyUI를 가동해 주세요.')
-    if not comfy.model_installed():
-        raise ValueError(f'ComfyUI 워크플로의 모델 파일을 찾을 수 없습니다({comfy.WORKFLOW.name}).')
+        raise ValueError('Codex로 그리는 작업이 진행 중입니다. 작업이 끝나거나 취소한 뒤 ComfyUI를 연결해 주세요.')
     comfy.start()
     return comfy.state()
 
@@ -914,8 +909,8 @@ def comfy_start():
 @router.post('/api/comfy/stop')
 def comfy_stop():
     comfy_enabled()
-    if drawing_jobs():
-        raise ValueError('AI 그림 작업이 진행 중입니다. 작업이 끝나거나 취소한 뒤 ComfyUI를 종료해 주세요.')
+    if drawing_jobs() or comfy.GPU.locked():
+        raise ValueError('AI 그림·영상 작업이 진행 중입니다. 작업이 끝나거나 취소한 뒤 ComfyUI 연결을 끊어 주세요.')
     comfy.stop()
     return comfy.state()
 

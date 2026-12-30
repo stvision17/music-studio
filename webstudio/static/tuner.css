@@ -17,7 +17,7 @@ body.tuning .player { display: none; }
 #tn-steps, .tn-graph, #tn-panel { background: var(--surface); border-radius: 10px; min-height: 0; }
 #tn-steps { padding: 6px; overflow-y: auto; overscroll-behavior: contain; }
 .tn-step { display: flex; align-items: center; border-radius: 6px; }
-.tn-step button { flex: 1; min-width: 0; text-align: left; padding: 8px 10px; white-space: nowrap; }
+.tn-step button { flex: 1; min-width: 0; text-align: left; padding: 5px 10px; white-space: nowrap; }
 .tn-step input { width: 17px; height: 17px; margin: 0 10px; cursor: pointer; }
 .tn-step.on { background: var(--surface-2); box-shadow: inset 3px 0 var(--accent); }
 .tn-step.bypass button { color: var(--text-3); text-decoration: line-through; }
@@ -46,7 +46,7 @@ body.tuning .player { display: none; }
 .tn-field input[type=range] { grid-column: 1/-1; width: 100%; margin: 4px 0; }
 .tn-field span, #tn-panel summary { color: var(--text-2); }
 #tn-panel summary { cursor: pointer; margin: 4px 0 12px; }
-.tn-pick { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.tn-pick { display: flex; align-items: center; gap: 8px; margin: 12px 0; }
 .tn-pick select { flex: 1; min-width: 0; }
 .tn-next { display: flex; gap: 8px; margin: 10px 0; }
 .tn-next .btn { flex: 1; padding-inline: 8px; }
@@ -59,6 +59,18 @@ body.tuning .player { display: none; }
 .tn-checks li { display: grid; grid-template-columns: 20px 1fr auto; gap: 2px 6px; padding: 5px 0; border-bottom: 1px solid var(--line); }
 .tn-checks .ok { color: #8fc79a; } .tn-checks .bad { color: var(--accent); }
 .tn-checks small { grid-column: 2/-1; color: var(--text-2); font-size: 13px; }
+/* 스템 파일·곡 고르기 목록 */
+.tn-files { list-style: none; margin: 10px 0; padding: 0; }
+.tn-files.songs { max-height: 40vh; overflow-y: auto; overscroll-behavior: contain; }
+.tn-files li { display: flex; align-items: center; gap: 6px; min-height: 42px; border-bottom: 1px solid var(--line); }
+.tn-files span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.tn-files label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 36px; cursor: pointer; }
+.tn-files em { font-style: normal; color: var(--accent); }
+#main .tn-files select { width: 92px; height: 30px; padding: 0 6px; }
+.tn-files li > button { flex: none; width: 30px; height: 30px; display: grid; place-items: center; }
+.tn-files svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+#tn-panel .tn-album td:first-child { max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+.tn-album small { display: block; font-size: 12px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; }
 #tn-play { flex: none; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: var(--accent-ink); }
 #tn-play svg { width: 22px; height: 22px; fill: currentColor; }
 .tn-ab { flex: none; display: flex; border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; }
@@ -76,7 +88,7 @@ body.tuning .player { display: none; }
 @media (min-width: 961px) and (min-height: 640px) { #main > .tuner { flex: 1; min-height: 0; } }
 @media (max-width: 1600px) { #tn-meters tr > :nth-child(n+4) { display: none; } }
 @media (max-width: 1350px) { #tn-meters { display: none; } .tn-main { grid-template-columns: 170px minmax(0, 1fr) 290px; } .tn-step button { padding-right: 0; } }
-@media (max-height: 800px) { .tn-step button { padding: 4px 10px; } #tn-wave { height: 48px; } }
+@media (max-height: 800px) { .tn-step button { padding: 2px 10px; } #tn-wave { height: 48px; } }
 /* 좁은 화면: 본문 칸이 스크롤되므로 순서대로 쌓고, 재생 막대는 아래에 붙인다 */
 @media (max-width: 960px) {
   .tuner { grid-template-rows: none; }

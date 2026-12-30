@@ -1,36 +1,51 @@
-"""로컬 ComfyUI(127.0.0.1:8188) 연결: 사용자가 ComfyUI에서 시험을 마친 Qwen Image 2.1 Turbo 워크플로로 그린다.
+"""다른 PC의 ComfyUI 서버 연결: 시험을 마친 Qwen Image 2.1 Turbo 워크플로로 그림을, LTX-2.5로 영상을 만든다.
 
-워크플로 파일(C:\\ComfyUI\\workflows\\image_qwen_image_2_1_turbo_t2i.json)에서 모델 이름·시그마·CFG·샘플러를 읽어
-API 형식 그래프를 만든다. 그래서 ComfyUI에서 워크플로 값을 바꾸면 여기에도 그대로 반영된다.
+서버는 밖에서 바로 들어갈 수 없어(127.0.0.1만 열림) 작업실이 SSH 터널을 열고 그 입구(URL)로 HTTP API를 쓴다. 파일도 모두 API로 주고받는다.
+다른 작업과 함께 쓰는 서버다: 우리 작업만 취소하고, 대기열 비우기·전체 중단·모델 내리기·서버 종료는 하지 않는다.
+워크플로 파일(workflows/image_qwen_image_2_1_turbo_t2i.json)에서 모델 이름·시그마·CFG·샘플러를 읽어 API 형식 그래프를 만든다.
 프롬프트 확장(Prompt Enhancer)은 쓰지 않는다 — 명세는 Claude/계획 단계에서 이미 영어 문장으로 만든다.
 참고 이미지가 있으면 TextEncodeQwenImage21의 이미지 입력으로 넣어 화풍·색감만 맞춘다(인물·소품·장소는 따르지 않음).
-사용자가 화면의 버튼으로 가동·종료한다(가동 중이면 ComfyUI로, 꺼져 있으면 Codex로 그림). 생성이 끝나면 /free로 GPU 메모리를 비운다.
+사용자가 화면의 버튼으로 연결하고 끊는다(연결되어 있으면 ComfyUI로, 끊겨 있으면 Codex로 그림).
 """
 from __future__ import annotations
 
+import hashlib
+import http.client
 import json
 import os
 import re
 import socket
 import subprocess
+import tempfile
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
-import hashlib
 import uuid
 from pathlib import Path
 
 from studio import media
+from . import store
 
-ROOT = Path(os.environ.get('SUNO_COMFY_ROOT', r'C:\ComfyUI'))
-URL = os.environ.get('SUNO_COMFY_URL', 'http://127.0.0.1:8188')
-WORKFLOW = Path(os.environ.get('SUNO_COMFY_WORKFLOW', str(ROOT/'workflows'/'image_qwen_image_2_1_turbo_t2i.json')))
+HOST_FILE = store.DATA/'comfy_host.txt'      # 서버 주소 한 줄(계정@주소). 공개 저장소에 올라가지 않게 코드에 적지 않는다
+
+
+def _read_host():
+    try:
+        return HOST_FILE.read_text(encoding='utf-8-sig').strip()
+    except OSError:
+        return ''
+
+
+HOST = os.environ.get('SUNO_COMFY_HOST') or _read_host()                # SSH 키로 접속한다(비밀번호 없음)
+URL = os.environ.get('SUNO_COMFY_URL', 'http://127.0.0.1:8190')         # 이 PC 쪽 터널 입구
+REMOTE_PORT = 8188
+WORKFLOW = Path(os.environ.get('SUNO_COMFY_WORKFLOW', str(Path(__file__).parent/'workflows'/'image_qwen_image_2_1_turbo_t2i.json')))
 MODEL_LABEL = 'Qwen Image 2.1 Turbo'
 START_TIMEOUT = 240
-EXTRA_ARGS = os.environ.get('SUNO_COMFY_ARGS', '').split()
-# 1.4~1.6 MP: 1080p 영상 배경으로 충분하고 한 장에 30초 안팎(RTX 3060 12GB에서 시험).
+RECONNECT = 180        # 작업 중에 연결이 끊기면 이 시간(초)까지 다시 이어 본다
+# 1.4~1.6 MP: 1080p 영상 배경으로 충분하다.
 SIZES = {'16:9': (1600, 896), '9:16': (896, 1600), '1:1': (1280, 1280)}
 DEFAULTS = dict(unet='qwen_image_2.1_turbo_int8_convrot.safetensors', weight_dtype='default',
                 clip='qwen3vl_8b_int8_convrot.safetensors', clip_type='qwen_image', clip_device='default',
@@ -45,21 +60,21 @@ EDIT_NOTE = ('Image 1 is the base picture to edit. Keep its main subject, compos
              'and change it to match this description: ')
 
 
-class ComfyError(RuntimeError):
+class ComfyError(ValueError):
     pass
 
 
-# ---- 모델 전환·GPU 순서 ----
-# 스튜디오가 마지막으로 올린 모델을 서버가 켜져 있는 동안 기억한다('qwen' | 'ltx' | None).
-# 12GB VRAM에 Qwen Image와 LTX-2.5가 함께 들어가지 않으므로 다른 모델이 올라가 있으면 먼저 내린다.
+LOST = (OSError, http.client.HTTPException, json.JSONDecodeError)    # 연결이 끊겼거나 응답이 깨짐(urllib 오류는 OSError)
+
+
+# ---- 우리 작업끼리의 순서 ----
+# 작업실이 마지막으로 쓴 모델('qwen' | 'ltx' | None). 올리고 내리는 것은 ComfyUI가 알아서 한다.
 LOADED = {'model': None}
+AHEAD = {'count': 0}          # 함께 쓰는 서버에서 우리보다 앞선 작업 수(화면 표시용)
 GPU = threading.Lock()          # AI 영상 작업이 몇 시간 동안 잡고 있을 수 있다
 
 
 def use(model):
-    """model을 쓰기 전에 부른다. 다른 모델이 올라가 있으면 내린다."""
-    if LOADED['model'] not in (None, model):
-        free()
     LOADED['model'] = model
 
 
@@ -128,60 +143,81 @@ def settings(path=None):
     return values
 
 
-def _model_file(folders, name):
-    return any((ROOT/'models'/folder/name).is_file() for folder in folders)
-
-
 def model_installed():
+    """워크플로가 쓰는 모델이 서버에 모두 있는지."""
     s = settings()
-    return (_model_file(('diffusion_models', 'unet'), s['unet']) and _model_file(('text_encoders', 'clip'), s['clip'])
-            and _model_file(('vae',), s['vae']))
+    try:
+        return all(s[key] in _request('/models/'+folder)
+                   for folder, key in (('diffusion_models', 'unet'), ('text_encoders', 'clip'), ('vae', 'vae')))
+    except LOST:
+        raise ComfyError('ComfyUI 서버가 응답하지 않습니다. 잠시 뒤 다시 시도해 주세요.')
 
 
 def status():
-    return {'installed': (ROOT/'start.ps1').is_file(), 'workflow': WORKFLOW.name, 'workflow_found': WORKFLOW.is_file(),
-            'model': model_installed(), 'running': running(), 'model_name': MODEL_LABEL, 'sizes': SIZES}
-
-
-# ---------- 가동 · 종료 (사용자가 버튼으로 켜고 끈다) ----------
-# 스튜디오 서버는 서버 관리자(ServerTray)의 작업 개체 안에서 돌기 때문에, 그 자식으로 띄우면 스튜디오를 재시작할 때
-# ComfyUI도 같이 꺼진다. 그래서 Windows 관리 서비스(WMI)로 따로 띄워 백그라운드에서 독립적으로 돌게 한다.
-_phase = {'name': None, 'since': 0.0, 'error': '', 'pid': None}
-_cache = {'at': 0.0, 'running': False}
-_lock = threading.Lock()      # _phase를 잠깐 고칠 때만 잡는다(화면 갱신이 기다리지 않게)
-_action = threading.Lock()    # 가동·종료를 한 번에 하나씩
-PORT = urllib.parse.urlparse(URL).port or 8188
-
-
-def process_alive(pid):
-    """가동시킨 실행기(cmd.exe)가 아직 살아 있는지. 바로 죽었으면 가동 실패로 본다."""
-    if not pid:
-        return True
-    if os.name != 'nt':
-        try:
-            os.kill(pid, 0)
-            return True
-        except OSError:
-            return False
-    import ctypes
-    handle = ctypes.windll.kernel32.OpenProcess(0x1000, False, int(pid))   # PROCESS_QUERY_LIMITED_INFORMATION
-    if not handle:
-        return False
+    alive = running()
     try:
-        code = ctypes.c_ulong()
-        ok = ctypes.windll.kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
-        return bool(ok) and code.value == 259                                 # STILL_ACTIVE
-    finally:
-        ctypes.windll.kernel32.CloseHandle(handle)
+        model = not alive or model_installed()
+    except ComfyError:
+        model = True   # 연결되어 있지 않으면 알 수 없으므로 있다고 본다(그릴 때 다시 확인한다)
+    return {'workflow': WORKFLOW.name, 'model': model, 'running': alive, 'model_name': MODEL_LABEL, 'sizes': SIZES}
+
+
+# ---------- 연결 · 끊기 (사용자가 버튼으로 한다) ----------
+_phase = {'name': None, 'since': 0.0, 'error': ''}
+_cache = {'at': 0.0, 'running': False}
+_tunnel = {'process': None}
+_lock = threading.Lock()      # _phase를 잠깐 고칠 때만 잡는다(화면 갱신이 기다리지 않게)
+_action = threading.Lock()    # 연결·끊기를 한 번에 하나씩
+PORT = urllib.parse.urlparse(URL).port or 80
+WANTED = store.DATA/'comfy-connected'     # 연결해 둔 상태. 작업실을 다시 켜면 이어서 연결한다
+TUNNEL_LOG = store.DATA/'comfy-tunnel.log'
+_WINDOWS_SSH = Path(os.environ.get('SystemRoot', r'C:\Windows'))/'System32'/'OpenSSH'/'ssh.exe'
+SSH = [str(_WINDOWS_SSH) if _WINDOWS_SSH.is_file() else 'ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8']
+# start.sh는 두 번 켜지는 것을 막지 않으므로, 응답하거나 켜지는 중이면 그대로 둔다
+BOOT = (f"curl -s -m 3 -o /dev/null 127.0.0.1:{REMOTE_PORT}/system_stats || pgrep -f '[m]ain.py .*--port {REMOTE_PORT}' > /dev/null "
+        "|| (cd ~/ComfyUI && ./start.sh < /dev/null)")
+
+
+def remote(command, timeout=30):
+    """서버에서 명령 하나를 실행한다."""
+    if not HOST:
+        raise ComfyError('ComfyUI 서버 주소가 없습니다. 작업실 데이터 폴더의 comfy_host.txt에 계정@주소를 한 줄로 적고 작업실을 다시 켜 주세요.')
+    try:
+        result = subprocess.run([*SSH, HOST, command], stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout,
+                                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    except (OSError, subprocess.TimeoutExpired):
+        raise ComfyError(f'ComfyUI 서버({HOST})에 접속하지 못했습니다. 서버 PC가 켜져 있는지 확인해 주세요.')
+    if result.returncode:
+        detail = result.stderr.decode(errors='replace').strip().splitlines()
+        raise ComfyError(f'ComfyUI 서버({HOST})에 접속하지 못했습니다. '+(detail[-1][:200] if detail else '서버 PC가 켜져 있는지 확인해 주세요.'))
+
+
+def tunnel_dead():
+    return _tunnel['process'] is not None and _tunnel['process'].poll() is not None
+
+
+def _close_tunnel():
+    process, _tunnel['process'] = _tunnel['process'], None
+    if process and process.poll() is None:
+        process.kill()
+        process.wait(5)
+
+
+def _open_tunnel():
+    _close_tunnel()
+    with TUNNEL_LOG.open('wb') as log:
+        _tunnel['process'] = subprocess.Popen(
+            [*SSH, '-N', '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=15',
+             '-L', f'127.0.0.1:{PORT}:127.0.0.1:{REMOTE_PORT}', HOST],
+            stdin=subprocess.DEVNULL, stdout=log, stderr=log, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
 
 
 def last_log_line():
     try:
-        text = (ROOT/'logs'/'suno-studio-launch.log').read_text(encoding='utf-8', errors='replace')
+        lines = [line.strip() for line in TUNNEL_LOG.read_text(encoding='utf-8', errors='replace').splitlines() if line.strip()]
     except OSError:
         return ''
-    lines = [line.strip() for line in text.splitlines() if line.strip()]
-    return re.sub(r'\x1b\[[0-9;]*m', '', lines[-1])[:200] if lines else ''
+    return lines[-1][:200] if lines else ''
 
 
 def probe(max_age=2.0):
@@ -197,100 +233,138 @@ def state():
     alive = probe()   # 네트워크 확인은 잠금 밖에서
     with _lock:
         phase, now = _phase['name'], time.monotonic()
-        if phase == 'starting' and not alive and not process_alive(_phase['pid']):
-            line = last_log_line()
-            _phase['error'] = ('ComfyUI가 시작되자마자 종료되었습니다.'+(f' 마지막 기록: {line}' if line else '')
-                               + f' ({ROOT/"logs"/"suno-studio-launch.log"})')
+        if phase == 'starting' and not alive and tunnel_dead():
+            _phase['error'] = 'ComfyUI 서버와 연결이 바로 끊겼습니다. '+last_log_line()
             _phase['name'] = phase = None
         if phase == 'starting' and (alive or now-_phase['since'] > START_TIMEOUT):
             if not alive:
-                _phase['error'] = f'ComfyUI가 시간 안에 응답하지 않았습니다. {ROOT/"logs"/"suno-studio-launch.log"}를 확인해 주세요.'
+                _phase['error'] = 'ComfyUI 서버가 시간 안에 응답하지 않았습니다. 서버 PC에서 ComfyUI가 켜지는지 확인해 주세요.'
             _phase['name'] = phase = None
         if phase == 'stopping' and (not alive or now-_phase['since'] > 30):
             _phase['name'] = phase = None
         name = phase or ('running' if alive else 'stopped')
         if not alive:
             LOADED['model'] = None
-        return {'state': name, 'running': alive, 'error': _phase['error'], 'model_name': MODEL_LABEL,
+        error = _phase['error']
+        if name == 'stopped' and not error and WANTED.exists():
+            error = '서버와 연결이 끊겨 다시 연결해 보는 중입니다. 서버 PC의 ComfyUI가 꺼져 있으면 ‘ComfyUI 연결’을 눌러 켜 주세요.'
+        return {'state': name, 'running': alive, 'error': error, 'ahead': AHEAD['count'], 'model_name': MODEL_LABEL,
                 'loaded': LOADED['model'] if alive else None, 'video_busy': busy_with_video()}
 
 
 def require_running():
-    if not running():
-        raise ComfyError('ComfyUI 서버가 꺼져 있습니다. 화면의 ‘ComfyUI 가동’ 버튼으로 먼저 켜 주세요.')
-
-
-def _powershell(script, timeout=30):
-    try:
-        return subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script],
-                              capture_output=True, timeout=timeout, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-    except subprocess.TimeoutExpired:
-        raise ComfyError('Windows PowerShell이 제시간에 응답하지 않았습니다. 잠시 후 다시 시도해 주세요.')
+    """연결해 두었는데 끊겼으면 다시 이어질 때까지 잠시 기다린다(여러 장을 만드는 도중의 짧은 끊김)."""
+    end = time.monotonic()+RECONNECT
+    while not running():
+        if WANTED.exists() and time.monotonic() < end:
+            _reopen()
+            time.sleep(2)
+            continue
+        raise ComfyError('ComfyUI 서버와 연결되어 있지 않습니다. 화면의 ‘ComfyUI 연결’ 버튼을 먼저 눌러 주세요.')
 
 
 def start():
-    """창 없이 백그라운드로 가동한다(이미 켜져 있으면 그대로)."""
+    """서버의 ComfyUI가 꺼져 있으면 켜고 터널을 연다(이미 연결되어 있으면 그대로)."""
     with _action:
         if running():
+            WANTED.touch()
             _cache.update(at=time.monotonic(), running=True)
             return
-        script = ROOT/'start.ps1'
-        if not script.is_file():
-            raise ComfyError(f'ComfyUI를 찾을 수 없습니다: {ROOT}')
-        log = (ROOT/'logs').resolve()
-        log.mkdir(parents=True, exist_ok=True)
-        extra = ' '.join(EXTRA_ARGS)
-        # 로그는 cmd에서 받는다. PowerShell 5.1 안에서 *>로 돌리면 ComfyUI의 stderr 로그가 오류로 바뀌어
-        # start.ps1($ErrorActionPreference='Stop')이 바로 멈춘다.
-        command = (f'cmd.exe /c powershell.exe -NoProfile -ExecutionPolicy Bypass -File "{script}" {extra} '
-                   f'> "{log/"suno-studio-launch.log"}" 2>&1')
         with _lock:
-            _phase.update(name='starting', since=time.monotonic(), error='', pid=None)
+            _phase.update(name='starting', since=time.monotonic(), error='')
+        _close_tunnel()
         try:
-            result = _powershell(
-            "$si = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ShowWindow=[uint16]0}; "
-            f"$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{{CommandLine='{command.replace(chr(39), chr(39)*2)}'; "
-                f"CurrentDirectory='{ROOT}'; ProcessStartupInformation=$si}}; \"$($r.ReturnValue) $($r.ProcessId)\"")
-            answer = result.stdout.decode(errors='replace').split()
-            if result.returncode != 0 or not answer or answer[0] != '0':
-                raise ComfyError('ComfyUI를 가동하지 못했습니다: '+(result.stderr or result.stdout).decode(errors='replace')[-300:])
-        except Exception:
+            remote(BOOT)
+            _open_tunnel()
+        except Exception as error:
             with _lock:
-                _phase.update(name=None, pid=None)
+                _phase.update(name=None, error=str(error))
             raise
+        WANTED.touch()
         with _lock:
-            _phase.update(since=time.monotonic(), pid=int(answer[1]) if len(answer) > 1 else None)
+            _phase.update(since=time.monotonic())
 
 
 def stop():
-    """ComfyUI 프로세스(포트 {PORT}에서 듣는 프로세스와 start.ps1 실행기)를 종료한다."""
+    """터널만 닫는다. 서버의 ComfyUI는 다른 작업도 쓰므로 끄지 않는다."""
     with _action:
-        main, launcher = (str(path).replace("'", "''") for path in (ROOT/'app'/'main.py', ROOT/'start.ps1'))
+        WANTED.unlink(missing_ok=True)
         with _lock:
             _phase.update(name='stopping', since=time.monotonic(), error='')
-        _powershell(
-            f"$port = {PORT}; $ids = @(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue | "
-            "Select-Object -ExpandProperty OwningProcess); "
-            f"$ids += @(Get-CimInstance Win32_Process | Where-Object {{ $_.ProcessId -ne $PID -and $_.CommandLine -and "
-            f"($_.CommandLine -like '*{main}*' -or $_.CommandLine -like '*{launcher}*') }} | "
-            "Select-Object -ExpandProperty ProcessId); "
-            "$ids | Where-Object { $_ -and $_ -ne $PID } | Sort-Object -Unique | "
-            "ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }")
-        with _lock:
-            _phase.update(since=time.monotonic())   # 종료 확인 시간(30초)은 실제 종료 명령 뒤부터 센다
+        _close_tunnel()
         _cache.update(at=0.0)
 
 
-def upload(path):
-    """참고 이미지를 ComfyUI input 폴더로 올리고 이름을 돌려준다."""
+def close():
+    """작업실이 꺼질 때 터널을 남기지 않는다(연결해 둔 상태는 그대로 기억)."""
+    with _action:
+        _close_tunnel()
+
+
+def keep_connected():
+    """연결해 둔 동안 터널이 끊겨 있으면 다시 연다(작업실을 다시 켰을 때 포함). 서버의 ComfyUI는 저절로 켜지 않는다 —
+    LoRA 학습처럼 일부러 내려 둔 때일 수 있어, 켜는 것은 사용자가 버튼을 누를 때만 한다."""
+    def loop():
+        while True:
+            try:
+                _reopen()
+            except OSError:
+                pass
+            time.sleep(20)
+    threading.Thread(target=loop, daemon=True).start()
+
+
+def _reopen():
+    """터널이 끊겼으면 다시 연다. 사용자가 끊은 것은 되살리지 않는다."""
+    with _action:
+        if HOST and WANTED.exists() and (_tunnel['process'] is None or tunnel_dead()) and not running():
+            _open_tunnel()
+
+
+CLIENT = 'hoons-'+hashlib.sha256(str(store.DATA).encode()).hexdigest()[:16]     # 대기열에서 우리 작업을 알아보는 이름
+_swept = {'done': False}
+_sweep = threading.Lock()
+
+
+def _sweep_leftovers():
+    """작업 도중 작업실이 꺼져 서버에 남은 우리 작업과 하루 지난 우리 파일을, 켜고 나서 처음 쓸 때 한 번 치운다."""
+    with _sweep:
+        if _swept['done']:
+            return
+        queue = _request('/queue')
+        for item in queue.get('queue_running', [])+queue.get('queue_pending', []):
+            if len(item) > 3 and item[3].get('client_id') == CLIENT:
+                _withdraw(item[1])
+        _swept['done'] = True
+    try:
+        remote("find ~/ComfyUI/input ~/ComfyUI/output/suno-aimv -maxdepth 1 -type f -mmin +1440 "
+               "'(' -name 'suno-ref-*' -o -name 'suno-aimv-*' -o -path '*/output/suno-aimv/*' ')' -delete 2> /dev/null; true", timeout=15)
+    except ComfyError:
+        pass
+
+
+def _send(path, data=None, **options):
+    """작업을 보내거나 파일을 올린다. 연결이 잠깐 끊겼으면 이어질 때까지 기다린다."""
+    require_running()
+    try:
+        _sweep_leftovers()
+        return _request(path, data, **options)
+    except urllib.error.HTTPError as error:
+        raise ComfyError('ComfyUI가 작업을 거부했습니다: '+error.read().decode(errors='replace')[:400])
+    except LOST:
+        raise ComfyError('ComfyUI 서버와 연결이 끊겼습니다. 다시 시도해 주세요.')
+
+
+def upload(path, name=None):
+    """파일을 ComfyUI input 폴더로 올리고 이름을 돌려준다."""
     path = Path(path)
     data, boundary = path.read_bytes(), uuid.uuid4().hex
     # 같은 그림은 같은 이름으로 덮어써 ComfyUI input 폴더에 사본이 쌓이지 않게 한다.
-    name = f'suno-ref-{hashlib.sha256(data).hexdigest()[:16]}{path.suffix.lower() or ".png"}'
+    name = name or f'suno-ref-{hashlib.sha256(data).hexdigest()[:16]}{path.suffix.lower() or ".png"}'
     body = (f'--{boundary}\r\nContent-Disposition: form-data; name="image"; filename="{name}"\r\n'
             f'Content-Type: application/octet-stream\r\n\r\n').encode()+data + \
            f'\r\n--{boundary}\r\nContent-Disposition: form-data; name="overwrite"\r\n\r\ntrue\r\n--{boundary}--\r\n'.encode()
-    result = _request('/upload/image', body=body, content_type=f'multipart/form-data; boundary={boundary}', timeout=60)
+    result = _send('/upload/image', body=body, content_type=f'multipart/form-data; boundary={boundary}', timeout=300)
     return result['name'] if not result.get('subfolder') else f"{result['subfolder']}/{result['name']}"
 
 
@@ -341,86 +415,120 @@ def generate(prompt, width, height, seed, cancel=None, timeout=900, negative='',
 
 def _generate(prompt, width, height, seed, cancel, timeout, negative, reference, edit, characters):
     if not model_installed():
-        raise ComfyError(f'Qwen Image 2.1 모델 파일이 없습니다: {ROOT/"models"} (워크플로: {WORKFLOW.name})')
-    client = uuid.uuid4().hex
+        raise ComfyError(f'ComfyUI 서버에 Qwen Image 2.1 모델 파일이 없습니다(워크플로: {WORKFLOW.name}).')
+    sent = []
     try:
-        name = upload(reference) if reference else None
-        people = [upload(path) for path in characters]
-        queued = _request('/prompt', {'prompt': qwen_workflow(prompt, width, height, seed, negative, name, edit=edit,
-                                                              characters=people),
-                                      'client_id': client}, timeout=30)
-    except urllib.error.HTTPError as error:
-        raise ComfyError('ComfyUI가 작업을 거부했습니다: '+error.read().decode(errors='replace')[:400])
-    prompt_id = queued['prompt_id']
-    end = time.monotonic()+timeout
-    while time.monotonic() < end:
+        for path in [*([reference] if reference else []), *characters]:
+            sent.append(upload(path))
+        name, people = (sent[0], sent[1:]) if reference else (None, sent)
+        queued = _send('/prompt', {'prompt': qwen_workflow(prompt, width, height, seed, negative, name, edit=edit,
+                                                           characters=people), 'client_id': CLIENT}, timeout=30)
+        # 그림은 마스터링·가사 작업과 한 줄에서 돌므로 앞 작업을 기다리는 시간도 제한에 넣는다
+        for output in _outputs(queued['prompt_id'], cancel, timeout, 1, '이미지 생성', patient=False):
+            for image in output.get('images', []):
+                return _view(image)
+    finally:
+        if sent:
+            drop('input', *sent)
+    raise ComfyError('ComfyUI가 이미지를 돌려주지 않았습니다.')
+
+
+def _withdraw(prompt_id):
+    """우리 작업만 거둔다. prompt_id 없는 /interrupt는 남의 작업까지 멈춘다."""
+    for path, data in (('/queue', {'delete': [prompt_id]}), ('/interrupt', {'prompt_id': prompt_id})):
+        try:
+            _request(path, data, timeout=5)
+        except LOST:
+            pass
+
+
+def _outputs(prompt_id, cancel, timeout, every, label, patient=True):
+    try:
+        return _wait(prompt_id, cancel, timeout, every, label, patient)
+    finally:
+        AHEAD['count'] = 0
+
+
+def _wait(prompt_id, cancel, timeout, every, label, patient):
+    """작업이 끝날 때까지 기다려 노드별 결과를 돌려준다. patient면 다른 사람의 앞 작업을 기다리는 동안은 제한 시간을 세지 않는다."""
+    end, lost, missing = time.monotonic()+timeout, None, 0
+    while True:
         if cancel is not None and cancel.is_set():
-            try:
-                _request('/interrupt', {}, timeout=5)
-            finally:
-                raise media.Cancelled()
-        history = _request(f'/history/{prompt_id}', timeout=10).get(prompt_id)
+            _withdraw(prompt_id)
+            raise media.Cancelled()
+        try:
+            history = _request(f'/history/{prompt_id}', timeout=10).get(prompt_id)
+            queue = {} if history else _request('/queue', timeout=10)
+            lost = None
+        except LOST:
+            lost = lost or time.monotonic()
+            if time.monotonic()-lost > RECONNECT:
+                raise ComfyError('ComfyUI 서버와 연결이 끊겼습니다. 다시 연결한 뒤 시도해 주세요.')
+            _reopen()
+            time.sleep(every)
+            continue
         if history:
             status = history.get('status', {})
             if status.get('status_str') == 'error':
                 messages = [m for m in status.get('messages', []) if m[0] == 'execution_error']
-                detail = messages[0][1].get('exception_message', '') if messages else ''
-                raise ComfyError('이미지 생성 실패: '+detail[:400])
-            for output in history.get('outputs', {}).values():
-                for image in output.get('images', []):
-                    query = urllib.parse.urlencode({k: image.get(k, '') for k in ('filename', 'subfolder', 'type')})
-                    return _request('/view?'+query, timeout=60)
-            if status.get('completed'):
-                raise ComfyError('ComfyUI가 이미지를 돌려주지 않았습니다.')
-        time.sleep(1)
-    raise ComfyError('이미지 생성 시간이 너무 오래 걸립니다.')
+                if not messages:
+                    raise ComfyError(f'{label}이 서버에서 중단되었습니다. 다시 시도해 주세요.')
+                raise ComfyError(f'{label} 실패: '+messages[0][1].get('exception_message', '')[:400])
+            return history.get('outputs', {}).values()
+        active, pending = queue.get('queue_running', []), queue.get('queue_pending', [])
+        mine = next((item[0] for item in pending if item[1] == prompt_id), None)
+        AHEAD['count'] = 0 if mine is None else len(active)+sum(item[0] < mine for item in pending)
+        if mine is not None:
+            missing = 0
+            if patient:
+                end = time.monotonic()+timeout
+        elif any(item[1] == prompt_id for item in active):
+            missing = 0
+        else:
+            missing += 1    # 끝나는 순간에는 한 번쯤 어느 쪽에도 없을 수 있다
+            if missing > 3:
+                raise ComfyError('ComfyUI 서버가 다시 시작되어 작업이 사라졌습니다. 다시 시도해 주세요.')
+        if time.monotonic() > end:     # 결과를 물어본 뒤에 따진다(PC가 잠들었다 깨어나도 끝난 결과는 받는다)
+            _withdraw(prompt_id)
+            raise ComfyError(f'{label}: 서버가 다른 작업으로 바쁩니다. 잠시 뒤 다시 시도해 주세요.' if mine is not None
+                             else f'{label} 시간이 너무 오래 걸립니다.')
+        time.sleep(every)
 
 
-def free():
-    """모델을 내려 GPU·RAM을 비운다(실패해도 무시)."""
-    LOADED['model'] = None
-    try:
-        _request('/free', {'unload_models': True, 'free_memory': True}, timeout=10)
-    except (urllib.error.URLError, OSError, ValueError):
-        pass
+def _view(item):
+    """결과 파일을 받는다. 오래 걸려 만든 것이라 연결이 잠깐 끊겨도 다시 받아 본다."""
+    query = '/view?'+urllib.parse.urlencode({k: item.get(k, '') for k in ('filename', 'subfolder', 'type')})
+    for wait in (2, 5, 10, None):
+        try:
+            return _request(query, timeout=300)
+        except LOST:
+            if wait is None:
+                raise ComfyError('ComfyUI 서버에서 결과 파일을 받지 못했습니다. 다시 시도해 주세요.')
+            _reopen()
+            time.sleep(wait)
 
 
 def run_graph(graph, cancel=None, timeout=3600, label='영상 생성'):
-    """API 그래프를 보내고 끝날 때까지 기다린 뒤, 결과 mp4(type=output)의 로컬 경로를 돌려준다.
+    """API 그래프를 보내고 끝날 때까지 기다린 뒤, 결과 mp4(type=output)를 받아 둔 임시 파일 경로를 돌려준다(서버의 사본은 지운다).
     LoadVideo 노드도 입력 영상(type=input)을 outputs에 넣으므로 그것은 결과로 보지 않는다."""
+    queued = _send('/prompt', {'prompt': graph, 'client_id': CLIENT}, timeout=30)
+    for output in _outputs(queued['prompt_id'], cancel, timeout, 2, label):
+        for item in output.get('images', [])+output.get('videos', [])+output.get('gifs', []):
+            if str(item.get('filename', '')).endswith('.mp4') and item.get('type', 'output') == 'output':
+                data = _view(item)
+                with tempfile.NamedTemporaryFile(suffix='.mp4', delete=False) as file:
+                    file.write(data)
+                drop('output', f"{item.get('subfolder', '')}/{item['filename']}".lstrip('/'))
+                return Path(file.name)
+    raise ComfyError(f'ComfyUI가 {label} 결과 영상을 돌려주지 않았습니다.')
+
+
+def drop(folder, *names):
+    """우리가 서버에 올리거나 만든 파일을 지운다(API에는 지우기가 없어 SSH로). 못 지워도 작업은 이어 간다."""
+    names = [name for name in names if re.fullmatch(r'suno-(aimv/[\w-]+|aimv-[\w-]+|ref-[\w-]+)\.\w+', name, re.ASCII)]
+    if not names:
+        return
     try:
-        queued = _request('/prompt', {'prompt': graph, 'client_id': uuid.uuid4().hex}, timeout=30)
-    except urllib.error.HTTPError as error:
-        raise ComfyError('ComfyUI가 작업을 거부했습니다: '+error.read().decode(errors='replace')[:400])
-    prompt_id = queued['prompt_id']
-    end = time.monotonic()+timeout
-    while time.monotonic() < end:
-        if cancel is not None and cancel.is_set():
-            try:
-                _request('/interrupt', {}, timeout=5)
-            finally:
-                raise media.Cancelled()
-        history = _request(f'/history/{prompt_id}', timeout=10).get(prompt_id)
-        if history:
-            status = history.get('status', {})
-            if status.get('status_str') == 'error':
-                messages = [m for m in status.get('messages', []) if m[0] == 'execution_error']
-                detail = messages[0][1].get('exception_message', '') if messages else ''
-                raise ComfyError(f'{label} 실패: '+detail[:400])
-            for output in history.get('outputs', {}).values():
-                for item in output.get('images', [])+output.get('videos', [])+output.get('gifs', []):
-                    if str(item.get('filename', '')).endswith('.mp4') and item.get('type', 'output') == 'output':
-                        return ROOT/'output'/item.get('subfolder', '')/item['filename']
-            if status.get('completed'):
-                raise ComfyError(f'ComfyUI가 {label} 결과 영상을 돌려주지 않았습니다.')
-        time.sleep(2)
-    raise ComfyError(f'{label} 시간이 너무 오래 걸립니다.')
-
-
-def put_input(path, name):
-    """ComfyUI input 폴더(최상위)에 파일을 복사하고 이름을 돌려준다. 같은 PC에서 돈다."""
-    import shutil
-    target = ROOT/'input'/name
-    target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(path, target)
-    return name
+        remote('rm -f '+' '.join(f'~/ComfyUI/{folder}/{name}' for name in names), timeout=15)
+    except ComfyError:
+        pass

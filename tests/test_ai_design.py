@@ -48,7 +48,6 @@ def test_write_prompt_from_lyrics_then_draw_with_comfy(client, ai, qwen, monkeyp
     images = track(client)['ai_images']
     assert len(images) == 2 and all(c['design'] and c['target'] == 'shorts_image' and c['engine'] == 'comfy' for c in images)
     assert qwen['prompts'][-1]['size'] == (896, 1600) and qwen['prompts'][-1]['edit'] is False
-    assert qwen['free'] >= 1
 
 
 def test_scene_edit_rewrites_prompt_and_refs_go_to_the_engine(client, ai, qwen, monkeypatch):

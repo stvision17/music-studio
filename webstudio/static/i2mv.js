@@ -1,8 +1,8 @@
-import {esc,icon,time,media} from './views.js?v=151';
-import {openFraming} from './framing.js?v=151';
-import {counted} from './writes.js?v=151';
-import {overlayChecks} from './screen-overlay.js?v=151';
-import {engineBar,engineInfo,engineNames,engineReady,activeEngine,stylePicker,styleLabel,firstStyle,styleGroupOf} from './production.js?v=151';
+import {esc,icon,time,media} from './views.js?v=153';
+import {openFraming} from './framing.js?v=153';
+import {counted} from './writes.js?v=153';
+import {overlayChecks} from './screen-overlay.js?v=153';
+import {engineBar,engineInfo,engineNames,engineReady,activeEngine,stylePicker,styleLabel,firstStyle,styleGroupOf} from './production.js?v=153';
 const models=new Map();let generation=0;
 async function request(url,options={}){const response=await counted(options,()=>fetch(url,{...options,headers:{'X-Studio-Request':'1',...(options.body&&!(options.body instanceof FormData)?{'Content-Type':'application/json'}:{}),...options.headers}}));if(!response.ok){let e={};try{e=await response.json();}catch{}throw new Error(typeof e.detail==='string'?e.detail:'요청을 처리하지 못했습니다.');}return response.json();}
 export function model(id){return models.get(id);}

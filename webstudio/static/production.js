@@ -1,8 +1,8 @@
-import {esc,icon,media,time,thumb,flowStage,isDone,subTabs,pane,pageBar,mp3Off,changedWhy} from './views.js?v=151';
-import {previewLyrics,textStyle,STYLE_KEYS} from './image-preview.js?v=151';
-import {lyricPreset,adaptProfile,layoutOf,placement,toPct,pt,px,sizeKeys,isLyric} from './lyric-layout.js?v=151';
-import {overlayChecks,fullFrame} from './screen-overlay.js?v=151';
-import {readSrt} from './timing.js?v=151';
+import {esc,icon,media,time,thumb,flowStage,isDone,subTabs,pane,pageBar,mp3Off,changedWhy} from './views.js?v=153';
+import {previewLyrics,textStyle,STYLE_KEYS} from './image-preview.js?v=153';
+import {lyricPreset,adaptProfile,layoutOf,placement,toPct,pt,px,sizeKeys,isLyric} from './lyric-layout.js?v=153';
+import {overlayChecks,fullFrame} from './screen-overlay.js?v=153';
+import {readSrt} from './timing.js?v=153';
 export {lyricPreset,adaptProfile,placement,toPct,isLyric};
 const fontList=await fetch('/api/video-fonts').then(r=>r.ok?r.json():{}).catch(()=>({}));
 const fontNames=fontList.fonts||[],usedFonts=fontList.used||[];
@@ -74,25 +74,25 @@ export function stylePicker(s,t,{style,focus='scene',useReference},prefix){
   <div class="style-tiles">${current.styles.map(x=>`<button type="button" class="style-tile ${x.key===sel.key?'active':''}" data-${prefix}-style="${x.key}" title="${esc(x.desc)}">${x.sample?`<img src="${x.sample}" alt="" loading="lazy">`:'<span class="no-sample">예시 준비 중</span>'}<b>${esc(x.label)}</b></button>`).join('')}</div>
   <div class="style-detail">${sel.sample?`<img src="${sel.sample}" alt="${esc(sel.label)} 예시 이미지">`:''}<div><b>${esc(sel.label)}${photo?` · ${focus==='person'?'인물 중심':'배경 중심'}`:''}</b><small>${esc(sel.desc)}${photo?(focus==='person'?' · 인물이 주인공, 85mm 인물 렌즈, 배경 흐림':' · 장소가 주인공, 광각, 인물은 작게'):''}</small>${sel.sample?`<button type="button" class="text-link" data-sample-ref="${sel.key}">이 예시를 참고 이미지로 쓰기</button>`:''}</div></div></div>`;
 }
-// ---------- AI 이미지: Codex(내장 이미지 생성) 또는 ComfyUI(로컬 Qwen Image 2.1 Turbo) ----------
+// ---------- AI 이미지: Codex(내장 이미지 생성) 또는 ComfyUI 서버(Qwen Image 2.1 Turbo) ----------
 export const engineNames={codex:'Codex',comfy:'ComfyUI',claude:'Claude'};
 // 생성 시점에 어떤 엔진인지 보이도록: 엔진 선택 버튼 + 엔진별 안내 + 후보·그림마다 엔진 표시
 export function engineInfo(s,engine,scene=false){
-  if(engine==='comfy'){const c=s.comfy||{};return !c.model?`ComfyUI 모델 파일 없음(${c.workflow||'Qwen'})`:`ComfyUI · ${c.model_name||'Qwen Image 2.1 Turbo'} · 이 PC GPU`;}
+  if(engine==='comfy'){const c=s.comfy||{};return !c.model?`ComfyUI 서버에 모델 파일 없음(${c.workflow||'Qwen'})`:`ComfyUI · ${c.model_name||'Qwen Image 2.1 Turbo'} · 서버 PC GPU`;}
   return !s.codex?'Codex CLI 없음':`Codex · ${s.codex_model||''}`;
 }
-// 그림 엔진은 ComfyUI 가동 여부로 정해진다: 가동 중 → ComfyUI만, 꺼짐 → Codex만, 켜는·끄는 중 → 잠시 둘 다 멈춤
+// 그림 엔진은 ComfyUI 연결 여부로 정해진다: 연결됨 → ComfyUI만, 끊김 → Codex만, 연결·끊는 중 → 잠시 둘 다 멈춤
 export function activeEngine(c){return !c?'codex':c.state==='running'?'comfy':c.state==='stopped'?'codex':null;}
 export function engineReady(s,engine){return engine==='comfy'?!!s.comfy?.model:engine==='codex'?!!s.codex:false;}
 export function engineBar(c,drawing=false){
   if(!c)return '<div class="engine-bar codex" role="status"><span class="engine-dot"></span><div><b>✧ Codex로 그립니다</b><small>ComfyUI 생성은 꺼져 있습니다.</small></div></div>';
   const rows={
-    running:['comfy','◎ ComfyUI 가동 중 · ComfyUI로 그립니다','',`<button class="btn small" data-comfy="stop">${icon('stop')} ComfyUI 종료</button>`],
-    stopped:['codex','✧ Codex로 그립니다 · ComfyUI 꺼짐','',`<button class="btn small comfy-start" data-comfy="start">${icon('play')} ComfyUI 가동</button>`],
-    starting:['busy','ComfyUI 시작 중…','','<button class="btn small" disabled>시작 중…</button>'],
-    stopping:['busy','ComfyUI 종료 중…','','<button class="btn small" disabled>종료 중…</button>']};
+    running:['comfy','◎ ComfyUI 연결됨 · ComfyUI로 그립니다',c.ahead?`서버의 앞 작업 ${c.ahead}개를 기다리는 중`:'',`<button class="btn small" data-comfy="stop">${icon('stop')} 연결 끊기</button>`],
+    stopped:['codex','✧ Codex로 그립니다 · ComfyUI 연결 안 됨','',`<button class="btn small comfy-start" data-comfy="start">${icon('play')} ComfyUI 연결</button>`],
+    starting:['busy','ComfyUI 연결 중…','','<button class="btn small" disabled>연결 중…</button>'],
+    stopping:['busy','ComfyUI 연결 끊는 중…','','<button class="btn small" disabled>끊는 중…</button>']};
   let [cls,title,sub,button]=rows[c.state]||rows.stopped;
-  // 그림 작업 중에는 엔진이 바뀌지 않도록 가동·종료를 막는다(서버도 같은 규칙).
+  // 그림 작업 중에는 엔진이 바뀌지 않도록 연결·끊기를 막는다(서버도 같은 규칙).
   if(drawing&&['running','stopped'].includes(c.state)){button=button.replace('<button ','<button disabled title="그림 작업이 끝난 뒤 누를 수 있습니다" ');}
   return `<div class="engine-bar ${cls}" role="status"><span class="engine-dot"></span><div><b>${title}</b><small>${sub}${c.error?` · ⚠ ${esc(c.error)}`:''}</small></div>${button}</div>`;
 }
@@ -107,7 +107,7 @@ export function aiCard(t,kind,ai){
   const list=(t.ai_images||[]).filter(c=>c.target===target);
   const scene=target==='i2mv_scene',slots=ai.slots||[],engine=activeEngine(ai.comfy),ready=engineReady(s,engine);
   if(!scene)return designCard(t,kind,ai,s,f,targets,target,list,engine,ready);
-  const note=!s.loaded?'상태 확인 중…':engine?engineInfo(s,engine,scene):'ComfyUI를 켜거나 끄는 중입니다. 잠시 뒤 그릴 수 있습니다.';
+  const note=!s.loaded?'상태 확인 중…':engine?engineInfo(s,engine,scene):'ComfyUI를 연결하거나 끊는 중입니다. 잠시 뒤 그릴 수 있습니다.';
   return `<section class="ai-card"><div class="section-title"><div><h2>AI 이미지 만들기 · ${kindNames[kind]}</h2></div></div>
   ${scene?`<label class="select-field">원하는 이미지 · 한글로 자세히<textarea data-ai="description" rows="3" maxlength="500" placeholder="예: 비 오는 밤, 불 켜진 작은 카페 창가에 앉은 사람의 뒷모습. 유리창에 빗방울과 거리 불빛이 번진다.">${esc(f.description)}</textarea></label>`:''}
   <div class="video-fields">${targets.length>1?`<label class="select-field">적용할 곳<select data-ai="target">${targets.map(([k,l])=>`<option value="${k}" ${k===target?'selected':''}>${l}</option>`).join('')}</select></label>`:''}
@@ -128,7 +128,7 @@ function designCard(t,kind,ai,s,f,targets,target,list,engine,ready){
   const d=designOf(t,target),drafts=ai.drafts||{},chars=ai.characters||{},busy=!!ai.busy;
   const scene=drafts[`${t.id}:${target}:scene`]??d.scene_ko,spec=drafts[`${t.id}:${target}:spec`]??d.spec;
   const chosen=d.characters.map(id=>chars[id]).filter(Boolean),baseUrl=d.base?`/api/tracks/${t.id}/ai-design/${target}/base?v=${encodeURIComponent(d.base)}`:'';
-  const who=engine?engineNames[engine]:'엔진 전환 중',note=!s.loaded?'상태 확인 중…':engine?engineInfo(s,engine,false):'ComfyUI를 켜거나 끄는 중입니다. 잠시 뒤 그릴 수 있습니다.';
+  const who=engine?engineNames[engine]:'엔진 전환 중',note=!s.loaded?'상태 확인 중…':engine?engineInfo(s,engine,false):'ComfyUI를 연결하거나 끊는 중입니다. 잠시 뒤 그릴 수 있습니다.';
   const writing=!!ai.writing;
   return `<section class="ai-card design-card"><div class="section-title"><div><h2>AI 이미지 만들기 · ${kindNames[kind]}</h2></div></div>
   <div class="video-fields">${targets.length>1?`<label class="select-field">적용할 곳<select data-ai="target">${targets.map(([k,l])=>`<option value="${k}" ${k===target?'selected':''}>${l}</option>`).join('')}</select></label>`:''}

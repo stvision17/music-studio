@@ -667,19 +667,15 @@ def generate(job_id, track, options, work, cancel):
     """컷을 1~3장 그린다. 수정 요청은 첫 장에서 명세에 반영하고, 나머지 장은 그 명세로 시드만 바꿔 그린다.
     그린 그림은 모두 컷의 그림 기록에 남아 눌러서 고를 수 있다(마지막 장이 지금 그림)."""
     count = max(1, min(3, int(options.get('count') or 1)))
-    try:
-        for index in range(count):
-            if cancel.is_set():
-                raise media.Cancelled()
-            label = f'컷을 그리는 중 ({index+1}/{count}장)' if count > 1 else ''
-            draw_cut(job_id, track['id'], options['cut'], options.get('feedback', '') if index == 0 else '', work, cancel,
-                     label=label, at=.05+.9*index/count, engine=options.get('engine'))
-        if count > 1:
-            with store.LOCK:
-                store.STATE['jobs'][job_id]['summary'] = f'{count}장을 그렸습니다. 그린 그림에서 눌러 골라 쓰세요.'
-    finally:
-        if (options.get('engine') or (track.get('i2mv_plan') or {}).get('engine')) == 'comfy':
-            comfy.free()   # 영상 렌더·가사 정렬과 GPU를 나눠 쓰도록 모델을 내린다
+    for index in range(count):
+        if cancel.is_set():
+            raise media.Cancelled()
+        label = f'컷을 그리는 중 ({index+1}/{count}장)' if count > 1 else ''
+        draw_cut(job_id, track['id'], options['cut'], options.get('feedback', '') if index == 0 else '', work, cancel,
+                 label=label, at=.05+.9*index/count, engine=options.get('engine'))
+    if count > 1:
+        with store.LOCK:
+            store.STATE['jobs'][job_id]['summary'] = f'{count}장을 그렸습니다. 그린 그림에서 눌러 골라 쓰세요.'
 
 
 def auto_generate(job_id, track, options, work, cancel):
@@ -689,11 +685,7 @@ def auto_generate(job_id, track, options, work, cancel):
     if not todo:
         raise ValueError('그릴 컷이 없습니다. 모든 컷에 그림이 있습니다.')
     engine = options.get('engine') or plan.get('engine', 'codex')
-    try:
-        _auto_loop(job_id, track, todo, work, cancel, engine)
-    finally:
-        if engine == 'comfy':
-            comfy.free()   # 자동 생성은 끝난 뒤 한 번만 내린다(컷마다 다시 올리지 않음)
+    _auto_loop(job_id, track, todo, work, cancel, engine)
 
 
 def _auto_loop(job_id, track, todo, work, cancel, engine):
@@ -930,7 +922,7 @@ def delete_cut(track_id: str, cut_id: str):
 def generate_route(track_id: str, cut_id: str, request: Draw):
     track = editable(track_id)
     find_cut(track['i2mv_plan'], cut_id)
-    engine = _ai().check_engine(request.engine or _ai().active_engine())   # ComfyUI 가동 여부로 엔진이 정해진다
+    engine = _ai().check_engine(request.engine or _ai().active_engine())   # ComfyUI 연결 여부로 엔진이 정해진다
     engine_ready(engine)
     return jobs.submit(track_id, 'i2mv_cut', {'cut': cut_id, 'feedback': request.feedback, 'engine': engine, 'count': request.count})
 

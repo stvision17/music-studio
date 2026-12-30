@@ -33,11 +33,11 @@ def mv(client, tmp_path, monkeypatch):
     at = {round(s['start']): s['key'] for s in slots}
     t['i2mv'] = {'revision': revision, 'fade_seconds': .6, 'scenes': {at[0]: {'asset': A}, at[8]: {'asset': B}}}
     root = tmp_path/'comfy'
-    monkeypatch.setattr(comfy, 'ROOT', root)
+    monkeypatch.setattr(comfy, 'upload', lambda path, name=None: name)
+    monkeypatch.setattr(comfy, 'drop', lambda folder, name: None)
     monkeypatch.setattr(comfy, 'running', lambda: True)
     monkeypatch.setitem(comfy.LOADED, 'model', 'qwen')
-    calls = {'graphs': [], 'free': 0, 'claude': []}
-    monkeypatch.setattr(comfy, 'free', lambda: (calls.__setitem__('free', calls['free']+1), comfy.LOADED.__setitem__('model', None)))
+    calls = {'graphs': [], 'claude': []}
     def run_graph(graph, cancel=None, timeout=3600, label=''):
         calls['graphs'].append(graph)
         return mp4(root/'output'/'suno-aimv'/f'{len(calls["graphs"])}.mp4')
@@ -50,7 +50,6 @@ def mv(client, tmp_path, monkeypatch):
     monkeypatch.setattr(ai_image, 'ask_claude', ask)
     fake = tmp_path/'fake_rtx.py'
     fake.write_text('import shutil,sys\nassert "--size" in sys.argv\nshutil.copyfile(sys.argv[1], sys.argv[2])\n', encoding='utf-8')
-    monkeypatch.setattr(aimv, 'COMFY_PYTHON', Path(sys.executable))
     monkeypatch.setattr(aimv, 'RTX_SCRIPT', fake)
     return calls
 
@@ -85,10 +84,10 @@ def test_generate_confirm_and_sr_delete_lower_stage_files(client, mv, tmp_path):
     # 이어지는 조각을 앞 조각보다 먼저 만들 수 없다
     j = client.post('/api/tracks/t/aimv/generate', json={'clips': [second]}).json()
     assert wait(client, j['id'])['status'] == 'failed'
-    # 프롬프트가 없으면 Claude가 먼저 쓰고, 다른 모델(Qwen)이 올라가 있으면 내린 뒤 LTX로 생성
+    # 프롬프트가 없으면 Claude가 먼저 쓰고 LTX로 생성
     j = client.post('/api/tracks/t/aimv/generate', json={'clips': [first]}).json()
     assert wait(client, j['id'])['status'] == 'done'
-    assert mv['free'] == 1 and comfy.LOADED['model'] == 'ltx' and len(mv['claude']) == 1 and '가사' in mv['claude'][0]
+    assert comfy.LOADED['model'] == 'ltx' and len(mv['claude']) == 1 and '가사' in mv['claude'][0]
     g = mv['graphs'][-1]
     assert g['5514:3059']['inputs']['width'] == 544 and g['5514:3059']['inputs']['height'] == 960   # 기본 화면 9:16
     assert g['5508']['inputs']['value'].startswith('Curtains sway') and 'people' in g['5509']['inputs']['value']
@@ -142,19 +141,11 @@ def test_edit_marks_prompt_stale_and_edited_prompt_is_kept(client, mv):
     assert '구름이 흘러간다' in mv['claude'][-1] and clips(client)[2]['prompt'].startswith('Curtains')
 
 
-def test_model_switch_and_gpu_is_shared_safely(monkeypatch):
-    freed = []
-    monkeypatch.setattr(comfy, '_request', lambda *a, **k: freed.append(a[0]) or {})
-    monkeypatch.setitem(comfy.LOADED, 'model', 'qwen')
-    comfy.use('qwen')
-    assert not freed
-    comfy.use('ltx')
-    assert freed == ['/free'] and comfy.LOADED['model'] == 'ltx'
-    comfy.use('ltx')
-    assert freed == ['/free']
-    # AI 영상이 GPU를 잡고 있으면 그림 생성은 기다리지 않고 바로 알린다
+def test_video_and_pictures_take_turns(client):
+    # AI 영상이 ComfyUI를 쓰고 있으면 그림 생성은 기다리지 않고 바로 알리고, 연결도 끊을 수 없다
     comfy.GPU.acquire()
     try:
+        assert client.post('/api/comfy/stop').status_code == 400
         with pytest.raises(comfy.ComfyError, match='AI 영상'):
             comfy.generate('x', 64, 64, 1)
     finally:
